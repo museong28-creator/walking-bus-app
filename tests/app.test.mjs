@@ -306,7 +306,7 @@ test('onboarding never requests GPS until the user starts and a single fix canno
 });
 test('onboarding calibrates from real moving samples then applies and keeps live GPS for the journey', async () => {
   const h=harness();await h.element('onboarding-start').emit('click');
-  for(let i=0;i<7;i++){h.position({latitude:i*.000055,speed:1.2});if(i<6)h.advance(5000);}
+  for(let i=0;i<13;i++){h.position({latitude:i*.000055,speed:1.2});if(i<12)h.advance(5000);}
   assert.equal(h.element('onboarding-finish').disabled,false);
   await h.element('onboarding-finish').emit('click');
   assert.equal(h.app.state.tracking,true);assert.equal(h.app.state.baseSpeed,1.2);
@@ -337,7 +337,7 @@ test('onboarding stale samples, stationary walking and app switching cannot fini
 });
 test('onboarding new samples after a long interruption must recalibrate',async()=>{
   const h=harness();await h.element('onboarding-start').emit('click');
-  for(let i=0;i<7;i++){h.position({speed:1.2});h.advance(5000);}
+  for(let i=0;i<13;i++){h.position({speed:1.2});h.advance(5000);}
   assert.equal(h.element('onboarding-finish').disabled,false);
   h.advance(31000);h.position({speed:1.2});assert.equal(h.element('onboarding-finish').disabled,true);
 });
@@ -352,7 +352,7 @@ test('a first visit opens on the map with the default pace labelled as unmeasure
 });
 test('completed speed survives destination transition and manual adjustment changes provenance',async()=>{
  const h=harness();await h.element('onboarding-start').emit('click');
- for(let i=0;i<7;i++){h.position({latitude:i*.000055,speed:1.2});if(i<6)h.advance(5000);}
+ for(let i=0;i<13;i++){h.position({latitude:i*.000055,speed:1.2});if(i<12)h.advance(5000);}
  await h.element('onboarding-finish').emit('click');await h.element('onboarding-skip').emit('click');
  assert.match(h.element('journey-pace-note').textContent,/내 측정 평균 4.3/);
  assert.equal(h.element('speed-source').textContent,'측정 평균');
@@ -407,7 +407,7 @@ test('clearing destination and returning from calibration reset map selection mo
 const PACE_KEY = 'walking-pace-profile-v1';
 async function finishCalibration(h, speed=1.2) {
   await h.element('onboarding-start').emit('click');
-  for(let i=0;i<7;i++){h.position({speed,latitude:i*.000055});if(i<6)h.advance(5000);}
+  for(let i=0;i<13;i++){h.position({speed,latitude:i*.000055});if(i<12)h.advance(5000);}
   assert.equal(h.element('onboarding-finish').disabled,false);
   await h.element('onboarding-finish').emit('click');
 }
@@ -484,7 +484,7 @@ test('stopped incomplete measurement hides unusable finish and retry resets samp
 });
 test('valid stopped measurement remains applicable and persists across revisit',async()=>{
  const h=harness();await h.element('onboarding-start').emit('click');
- for(let i=0;i<7;i++){h.position({speed:1.2});if(i<6)h.advance(5000);}
+ for(let i=0;i<13;i++){h.position({speed:1.2});if(i<12)h.advance(5000);}
  await h.element('onboarding-stop').emit('click');h.advance(60000);h.tick();
  assert.equal(h.element('onboarding-finish').disabled,false);
  assert.equal(h.element('onboarding-start').classList.contains('ob-secondary'),true);
@@ -495,7 +495,7 @@ test('valid stopped measurement remains applicable and persists across revisit',
 });
 test('stale samples cannot be rescued by pressing stop',async()=>{
  const h=harness();await h.element('onboarding-start').emit('click');
- for(let i=0;i<7;i++){h.position({speed:1.2});if(i<6)h.advance(5000);}
+ for(let i=0;i<13;i++){h.position({speed:1.2});if(i<12)h.advance(5000);}
  h.advance(16000);await h.element('onboarding-stop').emit('click');
  assert.equal(h.element('onboarding-finish').disabled,true);
 });
@@ -626,7 +626,7 @@ test('persistent poor GPS and insufficient moving samples terminate calibration 
  const h=harness();await h.element('onboarding-start').emit('click');h.position({accuracy:200});h.advance(26000);h.tick();
  assert.equal(h.app.state.tracking,false);assert.equal(h.element('onboarding-recovery').classList.contains('hidden'),false);
  await h.element('onboarding-retry').emit('click');
- for(let i=0;i<25;i++){h.position({speed:0});h.advance(5000);h.tick();}
+ for(let i=0;i<37;i++){h.position({speed:0});h.advance(5000);h.tick();}
  assert.equal(h.app.state.tracking,false);assert.match(h.element('onboarding-problem').textContent,/보행 표본/);
  assert.equal(h.element('onboarding-finish').disabled,true);
 });
@@ -1038,4 +1038,20 @@ test('the zoom buttons step the map, and tapping the place name looks at the des
 test('the friends screen says plainly when no sharing server is connected',()=>{
   assert.equal(harness().element('friends-unavailable').classList.contains('hidden'),false);
   assert.equal(harness({sharingServer:'https://share.example.test'}).element('friends-unavailable').classList.contains('hidden'),true);
+});
+
+test('the measurement takes one minute of walking and the dial counts the remaining seconds',async()=>{
+  const h=harness();await h.element('recalibrate-button').emit('click');await h.element('onboarding-start').emit('click');
+  assert.equal(h.element('onboarding-countdown').textContent,'60');
+  // Half a minute of walking is no longer enough.
+  for(let i=0;i<7;i++){h.position({speed:1.2,latitude:i*.000055});if(i<6)h.advance(5000);}
+  assert.equal(h.element('onboarding-finish').disabled,true);
+  assert.equal(h.element('onboarding-countdown').textContent,'30');assert.equal(h.element('onboarding-progress').value,30);
+  assert.equal(h.element('onboarding-distance').textContent,'36');
+  // Standing still does not move the dial.
+  h.advance(5000);h.position({speed:0,latitude:6*.000055});
+  assert.equal(h.element('onboarding-countdown').textContent,'30');
+  for(let i=7;i<14;i++){h.advance(5000);h.position({speed:1.2,latitude:i*.000055});}
+  assert.equal(h.element('onboarding-finish').disabled,false);
+  assert.equal(h.element('onboarding-countdown').textContent,'완료');
 });

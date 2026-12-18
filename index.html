@@ -18,23 +18,9 @@
 <body class="pace-app onboarding" data-view="main">
 <div class="app">
   <header class="board">
-    <div class="board-top">
-      <a class="brand" href="./" aria-label="몇분 걸음 처음 화면">몇분 걸음</a>
-      <div class="board-actions"><button id="onboarding-skip" class="board-button">그만하기</button></div>
-    </div>
-
-    <div class="hero hero-ob">
-      <h1 id="onboarding-title" class="sr-only">내 걸음 속도 측정하기</h1>
-      <div class="ob-readout">
-        <div class="hero-label"><span id="onboarding-speed-label">나의 보행 속도</span><span class="live-tag" id="onboarding-status" role="status">측정 준비</span></div>
-        <div class="hero-number"><strong id="onboarding-speed">—</strong><small class="unit">km/h</small></div>
-        <span id="onboarding-pace">아직 측정하지 않았어요</span>
-      </div>
-      <p id="onboarding-copy" class="sr-only">평균 속도가 아니라 내가 실제로 걷는 속도로 도착 시간을 알려 드려요.</p>
-    </div>
-
-    
-      
+    <button id="onboarding-skip" class="back-button" aria-label="측정 그만하고 지도로 돌아가기">그만하기</button>
+    <strong class="board-title">내 속도 측정</strong>
+    <span class="board-spacer" aria-hidden="true"></span>
   </header>
 
   <section class="login-gate" aria-labelledby="login-title">
@@ -48,17 +34,30 @@
   </section>
 
   <section id="onboarding-card" class="onboarding-card" aria-labelledby="onboarding-title">
-    <div id="onboarding-map-view" class="ob-mini-map hidden" aria-label="측정한 내 위치 지도"></div>
-    <div class="rows ob-meter">
-      <div class="sr-only"><span>측정 시간</span><strong id="onboarding-time">00:00</strong></div>
-      <div class="row"><span>위치 정확도</span><strong id="onboarding-accuracy">—</strong></div>
-      <div class="row row-progress"><label id="onboarding-progress-label" for="onboarding-progress">30초 중 0초 걸었어요</label><progress id="onboarding-progress" max="30" value="0"></progress></div>
+    <div class="ob-intro">
+      <h1 id="onboarding-title">평소처럼<br>걸어 보세요</h1>
+      <p id="onboarding-copy" class="microcopy">휴대폰은 손에 들거나 주머니에 넣어도 돼요. 탁 트인 곧은 길이 가장 정확해요.</p>
     </div>
+    <div class="ob-dial" id="onboarding-dial">
+      <div class="ob-dial-face">
+        <strong id="onboarding-countdown">60</strong>
+        <span id="onboarding-progress-label">초 남음</span>
+      </div>
+      <progress id="onboarding-progress" class="sr-only" max="60" value="0" aria-labelledby="onboarding-progress-label"></progress>
+    </div>
+    <p class="ob-state"><span class="live-tag" id="onboarding-status" role="status">측정 준비</span><span id="onboarding-pace">아직 측정하지 않았어요</span></p>
+    <div class="ob-cells">
+      <div><span id="onboarding-speed-label">현재 보행 속도</span><strong><span id="onboarding-speed">—</span><small>km/h</small></strong></div>
+      <div><span>걸은 거리</span><strong><span id="onboarding-distance">0</span><small>m</small></strong></div>
+      <div><span>위치 정확도</span><strong id="onboarding-accuracy">—</strong></div>
+    </div>
+    <div class="sr-only"><span>측정 시간</span><strong id="onboarding-time">00:00</strong></div>
+    <div id="onboarding-map-view" class="ob-mini-map hidden" aria-label="측정한 내 위치 지도"></div>
     <div id="onboarding-recovery" class="gps-recovery hidden" role="status"><p id="onboarding-problem"></p><button id="onboarding-retry" class="secondary">위치와 속도 다시 측정</button><button id="onboarding-manual" class="link-button">속도 직접 입력</button></div>
     <div class="ob-actions">
       <button id="onboarding-map" class="secondary wide">지도 다시 켜기</button>
       <p id="onboarding-map-status" class="microcopy" role="status"></p>
-      <button id="onboarding-start" class="primary wide">걷는 속도 측정 시작</button>
+      <button id="onboarding-start" class="primary wide">측정 시작</button>
       <button id="onboarding-finish" class="primary wide hidden" disabled>이 속도 사용하기</button>
       <button id="onboarding-stop" class="link-button hidden">측정 중지</button>
       <button id="more-ob" class="link-button">속도를 직접 입력할게요</button>
@@ -69,7 +68,7 @@
       <div id="onboarding-feedback" class="microcopy" role="status" aria-live="polite">위치 권한은 아래 버튼을 누른 뒤 요청해요. 완료한 보행 속도만 이 기기에 저장해 다음 방문에도 사용해요. GPS 이동 기록은 저장하지 않아요.</div>
       <p class="microcopy">iPhone에서는 화면을 켜 두세요. 화면을 잠그거나 다른 앱으로 이동하면 측정이 중지돼요.</p>
       <details id="manual-pace-details" class="ob-help"><summary>속도를 직접 입력할게요</summary><form id="manual-pace-form" class="stack-form"><label for="manual-pace">내 보행 속도 (km/h)</label><input id="manual-pace" type="number" inputmode="decimal" min="1.5" max="7" step="0.1" value="4.3" required><button class="secondary" type="submit">이 속도 저장하고 목적지 선택</button><p>1.5~7.0 km/h를 입력할 수 있어요. 직접 입력한 값으로 표시하며 다음 방문에도 사용해요.</p></form></details>
-      <details class="ob-help"><summary>측정은 어떻게 하나요?</summary><p>탁 트인 곳에서 평소 속도로 걸어주세요. 정확한 GPS와 최소 30초 동안의 여러 보행 표본이 모이면 적용할 수 있어요. 1~2분 정도 걸으면 비교하기 좋아요. 멈춤, 낮은 정확도, 오래된 신호는 속도 결과에 사용하지 않아요. GPS 추정치이므로 실제 속도와 차이가 날 수 있어요.</p></details>
+      <details class="ob-help"><summary>측정은 어떻게 하나요?</summary><p>탁 트인 곳에서 평소 속도로 걸어주세요. 정확한 GPS로 1분 동안의 보행 표본이 모이면 적용할 수 있어요. 멈춤, 낮은 정확도, 오래된 신호는 속도 결과에 사용하지 않아요. GPS 추정치이므로 실제 속도와 차이가 날 수 있어요.</p></details>
     </div>
   </section>
 
@@ -125,7 +124,7 @@
             <span class="eta-distance"><span class="sr-only">남은 거리</span><strong id="remaining-distance" class="empty">--</strong></span>
             <span id="eta-arrival">목적지를 정하면 여기에 알려드릴게요</span>
           </div>
-          <button id="measure-cta" class="measure-cta" type="button"><strong>내 속도 측정하기</strong><span>지금은 평균 속도로 계산해요. 30초만 걸으면 내 걸음 기준으로 바뀌어요.</span></button>
+          <button id="measure-cta" class="measure-cta" type="button"><strong>내 속도 측정하기</strong><span>지금은 평균 속도로 계산해요. 1분만 걸으면 내 걸음 기준으로 바뀌어요.</span></button>
         </div>
         <div class="hero hero-bus place">
           <div class="place-head">
