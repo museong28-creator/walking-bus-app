@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const accountSession=initAccountUI();
 $('map-provider-consent').textContent = `지도를 켜면 화면에 보이는 지역과 IP가 ${mapProvider} 지도 서버에 전달돼요.`;
 $('onboarding-map').textContent = `${mapProvider} 지도 다시 켜기`;
-$('login-status').textContent = `로그인하면 Google에 이름/이메일이 제공되고, 화면에 보이는 지역과 IP가 ${mapProvider} 지도 서버에 전달돼요.`;
+
 const tracker = new SpeedTracker();
 const calibration = {active:false, done:false, started:0, first:0, values:[], accuracy:null, message:'', lastSample:0};
 // Store only the chosen pace, never coordinates or the recorded GPS samples.
@@ -103,7 +103,17 @@ $('onboarding-finish').addEventListener('click', () => {
   render();
 });
 $('onboarding-skip').addEventListener('click', () => {if (state.tracking) stopTracking();leaveOnboarding();render();});
-$('recalibrate-button').addEventListener('click', () => {
+// The map and routing work for anyone. Measuring and saving a personal pace needs an account,
+// so the login screen appears only at that point and continues to the measurement afterwards.
+let afterLogin = null;
+function requireLogin(action) {
+  if (accountSession.user) { action(); return; }
+  afterLogin = action; setMore(false); document.body?.classList.add('locked');
+}
+$('login-cancel').addEventListener('click', () => { afterLogin = null; document.body?.classList.remove('locked'); refreshMaps(); });
+$('recalibrate-button').addEventListener('click', () => requireLogin(startMeasuring));
+$('measure-cta').addEventListener('click', () => requireLogin(startMeasuring));
+function startMeasuring() {
   if (state.tracking) stopTracking();
   $('onboarding-skip').classList.remove('ob-primary'); $('onboarding-skip').textContent = '그만하기';
   $('onboarding-map-view').classList.toggle('hidden', !state.mapEnabled); calibration.accuracy = null;
@@ -113,7 +123,7 @@ $('recalibrate-button').addEventListener('click', () => {
   $('onboarding-copy').textContent = '화면을 켜 둔 채 평소처럼 걸어주세요. 새 측정을 완료하면 저장된 속도를 바꿔요.';
   $('onboarding-title').textContent = '내 걸음 속도 측정하기';
   state.gpsIssue = ''; renderCalibration();refreshMaps();window.scrollTo?.({top:0,behavior:'smooth'});
-});
+}
 // One page, three views that share the same map. The map fills the screen and a view is one
 // white sheet over it, resting at three heights: 0 summary only, 1 key numbers and main buttons,
 // 2 everything (explanations and rarely used settings). It is dragged, or moved by its tab.
@@ -706,13 +716,16 @@ $('manual-pace-form').addEventListener('submit', event => {
 function estimate(now) {
   const stale = state.tracking && (!state.lastGoodFix || now - state.lastGoodFix > 15000);
   const unreliable = Boolean(state.gpsIssue) || state.tracking && ['inaccurate','jump','too-fast'].includes(tracker.status);
-  const speed = state.demo ? state.demoSpeed : state.tracking ? tracker.current : state.baseSpeed;
+  // Someone choosing a destination is usually standing still or has only just opened the app.
+  // Until a real walking speed is measured, the saved (or average) pace answers "how long would it take".
+  const walking = state.tracking && tracker.current !== null && tracker.current >= 0.25;
+  const speed = state.demo ? state.demoSpeed : walking ? tracker.current : state.baseSpeed;
   const progress = state.route && state.position ? projectOnRoute(state.position,state.route.points,state.route.distance) : null;
   const offRoute = progress && progress.offset > 45;
   const endpointUncertain = state.route?.endpointGap > 20;
   const arrived = progress && progress.remaining < 15 && distance(state.position,state.destination.point) < 25 && !stale && !unreliable && !offRoute && !endpointUncertain;
   const seconds = progress && !stale && !unreliable && !offRoute && !endpointUncertain ? arrived ? 0 : etaSeconds(progress.remaining,speed) : null;
-  return {stale,unreliable,speed,progress,offRoute,arrived,seconds,endpointUncertain};
+  return {stale,unreliable,speed,progress,offRoute,arrived,seconds,endpointUncertain,walking};
 }
 let comparisonSignature = '';
 function renderComparison() {
@@ -766,8 +779,8 @@ function render() {
   const speedValid = Number.isFinite(e.speed) && !e.stale && !e.unreliable;
   $('walking-speed').textContent = speedValid ? `${(e.speed * 3.6).toFixed(1)} km/h` : '--';
   $('journey-pace-note').textContent = state.demo ? '가상 체험 / 실제 보행 기록이 아니에요' : state.speedOrigin === 'calibrated' ? `내 측정 평균 ${(state.baseSpeed * 3.6).toFixed(1)} km/h / GPS 추정치` : `${state.speedOrigin === 'manual' ? '직접 설정' : '기본'} 속도 ${(state.baseSpeed * 3.6).toFixed(1)} km/h / 실제 측정값이 아니에요`;
-  $('speed-source').textContent = state.demo ? '가상 속도' : state.tracking ? e.stale ? '신호 대기' : e.unreliable ? '측정 보류' : tracker.current === null ? '측정 중' : 'GPS 측정' : state.speedOrigin === 'calibrated' ? '측정 평균' : state.speedOrigin === 'manual' ? '직접 설정' : '기본 속도';
-  $('tracking-tag').innerHTML = `<i></i>${state.demo ? '가상 체험' : state.routeBusy ? '경로 찾는 중' : !state.destination ? '목적지 선택' : !state.route ? '경로 필요' : state.tracking ? e.stale ? 'GPS 대기' : e.seconds !== null ? '실시간 예상' : '속도 확인 중' : '저장 속도 예상'}`;
+  $('speed-source').textContent = state.demo ? '가상 속도' : state.tracking ? e.stale ? '신호 대기' : e.unreliable ? '측정 보류' : e.walking ? 'GPS 측정' : state.speedOrigin === 'calibrated' ? '측정 평균' : state.speedOrigin === 'manual' ? '직접 설정' : '기본 속도' : state.speedOrigin === 'calibrated' ? '측정 평균' : state.speedOrigin === 'manual' ? '직접 설정' : '기본 속도';
+  $('tracking-tag').innerHTML = `<i></i>${state.demo ? '가상 체험' : state.routeBusy ? '경로 찾는 중' : !state.destination ? '목적지 선택' : !state.route ? '경로 필요' : state.tracking ? e.stale ? 'GPS 대기' : e.seconds !== null && e.walking ? '실시간 예상' : e.seconds !== null ? '저장 속도 예상' : '속도 확인 중' : '저장 속도 예상'}`;
   $('tracking-tag').classList.toggle('active',state.tracking && !e.stale);
   $('eta-label').textContent = state.demo ? '가상 경로 예상 도착까지' : '예상 도착까지';
   $('remaining-distance').textContent = e.progress ? shortDistance(e.progress.remaining) : '--';
@@ -776,6 +789,7 @@ function render() {
   // Without an ETA the header shrinks instead of showing a huge placeholder.
   document.body?.classList.toggle('no-eta', !e.arrived && e.seconds === null);
   document.body?.classList.toggle('has-destination', Boolean(state.destination));
+  document.body?.classList.toggle('no-pace', state.speedOrigin === 'default');
   $('eta-unit').textContent = e.arrived ? '부근' : '분';
   if (state.route) $('map-tip').textContent = e.seconds !== null ? `${e.arrived ? '도착 부근' : `도보 약 ${Math.max(1,Math.ceil(e.seconds/60))}분`} / 남은 도보 ${shortDistance(e.progress.remaining)}` : e.endpointUncertain ? '보행로 끝점 확인 필요 / 예상 시간 보류' : '위치와 속도 확인 필요 / 예상 시간 보류';
   let note = '실제 도보 경로를 찾기 전에는 도착 시간을 표시하지 않아요.';
@@ -790,9 +804,8 @@ function render() {
     else if (e.stale) arrival = '새 GPS 신호를 기다리고 있어요';
     else if (e.unreliable) arrival = '위치 또는 속도가 불확실해 ETA를 보류했어요';
     else if (e.arrived) arrival = '목적지와 가까워요. 실제 입구를 확인해 주세요';
-    else if (e.speed !== null && e.speed < .25) arrival = '잠시 멈춰 있어요. 걸으면 다시 계산할게요';
-    else if (e.seconds === null) arrival = '조금 걸어 주세요. 내 속도를 측정 중이에요';
-    else arrival = `${formatTime(now + e.seconds * 1000)} 도착 예상${state.tracking || state.demo ? '' : ' / 설정 속도 기준'}`;
+    else if (e.seconds === null) arrival = '도착 시간을 계산하지 못했어요';
+    else arrival = `${formatTime(now + e.seconds * 1000)} 도착 예상${e.walking || state.demo ? '' : ' / 설정 속도 기준'}`;
   }
   const navigation = $('walking-navigation');
   navigation.classList.toggle('hidden',!state.route || state.demo);
@@ -876,8 +889,9 @@ if (savedPace) {
   state.baseSpeed = savedPace.speed; state.speedOrigin = savedPace.origin === 'manual' ? 'manual' : 'calibrated';
   $('base-speed').value = (state.baseSpeed * 3.6).toFixed(1);
   $('base-speed-value').textContent = `${(state.baseSpeed * 3.6).toFixed(1)} km/h`;
-  leaveOnboarding();
 }
+// Everyone starts on the map. Without a saved pace the map offers the measurement instead of forcing it.
+leaveOnboarding(); enableMap();
 render();
 
 // With a sharing server configured for this deployment, friends never see or type its address.
@@ -892,7 +906,7 @@ meetingUI = initMeetupUI({map,L:mapAPI,askConsent,notice,formatTime,
 // Signing in is also the agreement to connect the map: the button says so. First-time users
 // continue to the pace measurement with their location shown, returning users to the map.
 initLoginGate({session:accountSession,
-  onSignedIn:() => { enableMap(); if (document.body?.classList.contains('onboarding') && !state.tracking) startTracking(); render(); },
+  onSignedIn:() => { const action = afterLogin; afterLogin = null; action?.(); render(); },
   onSignedOut:() => { if (state.tracking) stopTracking(); meetingUI?.pauseSharing('로그아웃해서 위치 공유를 중지했어요.'); setMore(false); render(); }
 });
 

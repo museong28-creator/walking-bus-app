@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles.css">
   <title>몇분 걸음 / 나의 속도로 도착하기</title>
 </head>
-<body class="pace-app onboarding locked" data-view="main">
+<body class="pace-app onboarding" data-view="main">
 <div class="app">
   <header class="board">
     <div class="board-top">
@@ -39,13 +39,14 @@
 
   <section class="login-gate" aria-labelledby="onboarding-title">
     <ol class="ob-steps" aria-label="시작 순서">
-      <li><b>1</b><div><strong>Google로 로그인</strong><span>친구들과 함께 쓰는 서비스라 로그인이 필요해요</span></div></li>
+      <li><b>1</b><div><strong>Google로 로그인</strong><span>내 속도를 내 계정으로 쓰기 위해 필요해요</span></div></li>
       <li><b>2</b><div><strong>30초 걸어서 속도 측정</strong><span>평소처럼 걸으면 돼요</span></div></li>
-      <li><b>3</b><div><strong>목적지 고르기</strong><span>도착 시간과 버스 시간을 함께 봐요</span></div></li>
+      <li><b>3</b><div><strong>내 속도로 도착 시간 보기</strong><span>평균이 아니라 내 걸음 기준으로 알려 줘요</span></div></li>
     </ol>
     <div class="ob-actions">
       <button id="login-start" class="primary wide">Google로 시작하기</button>
-      <p id="login-status" class="microcopy" role="status">로그인하면 Google에 이름/이메일이 제공되고, 화면에 보이는 지역과 IP가 지도 서버에 전달돼요.</p>
+      <p id="login-status" class="microcopy" role="status">로그인하면 Google 계정의 이름과 이메일이 이 앱의 로그인에 제공돼요.</p>
+      <button id="login-cancel" class="link-button">지도로 돌아가기</button>
     </div>
   </section>
 
@@ -127,6 +128,7 @@
             <span class="eta-distance"><span class="sr-only">남은 거리</span><strong id="remaining-distance" class="empty">--</strong></span>
             <span id="eta-arrival">목적지를 정하면 여기에 알려드릴게요</span>
           </div>
+          <button id="measure-cta" class="measure-cta" type="button"><strong>내 속도 측정하기</strong><span>지금은 평균 속도로 계산해요. 30초만 걸으면 내 걸음 기준으로 바뀌어요.</span></button>
         </div>
         <div class="hero hero-bus place">
           <div class="place-head">

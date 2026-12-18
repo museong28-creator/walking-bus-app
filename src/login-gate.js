@@ -1,4 +1,5 @@
-// The whole app sits behind a Google login. Nothing is loaded from Google until the button is pressed.
+// The login screen. The map works without it; the app shows this screen (body.locked) only when a
+// feature that needs an account is opened. Nothing is loaded from Google until the button is pressed.
 export function loginErrorMessage(error) {
   if (['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(error?.code)) return '로그인을 취소했어요. 다시 시도할 수 있어요.';
   if (error?.code === 'auth/popup-blocked') return '팝업이 차단됐어요. Safari 팝업 차단 설정을 확인한 뒤 다시 눌러 주세요.';
@@ -31,7 +32,8 @@ export function initLoginGate({document: doc = document, session, onSignedIn = (
     finally { busy = false; render(); }
   });
   session.subscribe(user => {
-    doc.body?.classList.toggle('locked', !user);
+    // Signing in always leaves the login screen. Signing out goes back to the map, not to this screen.
+    if (user) doc.body?.classList.remove('locked');
     if (user && !signedIn) { signedIn = true; onSignedIn(user); }
     else if (!user && signedIn) { signedIn = false; $('login-status').textContent = initial; onSignedOut(); }
     render();

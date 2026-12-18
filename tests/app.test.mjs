@@ -66,6 +66,7 @@ function harness(options = {}) {
   };
   const window = Object.assign(new FakeTarget(), {isSecureContext: options.secure ?? true, localStorage});
   if(options.storageAccessError) Object.defineProperty(window,'localStorage',{get(){throw new Error('SecurityError');}});
+  let loginHooks = null;
   const watches = [], cleared = [], intervals = [], busTargets = [], locations = [], centers = [], pans = [], timers = new Map();
   const navigator = {
     geolocation: {
@@ -95,12 +96,13 @@ function harness(options = {}) {
     getRouteLamps: options.getRouteLamps || (async () => {throw new Error('Unexpected network request');}),
     searchPlaces: options.searchPlaces || (async () => {throw new Error('Unexpected network request');}),
     getNearbyStops: options.getNearbyStops || (async () => {throw new Error('Unexpected network request');}),
-    initAccountUI: () => ({}), initLoginGate: () => {}, initBusPilot: () => ({render(){}}),
+    initAccountUI: () => (options.signedOut ? {user:null} : {user:{uid:'test-user'}}), initLoginGate: hooks => { loginHooks = hooks; }, initBusPilot: () => ({render(){}}),
     createSheet: hooks => { let level = 0; sheetHooks = hooks; return {get level() { return level; },get height() { return (options.sheetHeights || [0,0,0])[level]; },peek:0,get dragging() { return Boolean(options.dragging?.()); },setLevel(next) { level = next; hooks.onLayout?.(); },layout() { hooks.onLayout?.(); },reveal() {}}; },
     initMeetupUI: () => ({refresh() {},pauseSharing() {},destinationChanged() {},useBusTime(timestamp) {busTargets.push(timestamp);}}),
   });
   vm.runInContext(appSource, context, {filename: 'src/app.js'});
   return {
+    get login() { return loginHooks; },
     app: context.appTest, element, document, window, navigator, watches, cleared, busTargets, storage, locations, centers, pans,
     get pin() { return map.latLngToContainerPoint(); }, dragSheet() { sheetHooks.onDragStart?.(); },
     timeout() { for (const callback of [...timers.values()]) callback(); timers.clear(); },
@@ -173,12 +175,18 @@ test('GPS ETA becomes unknown after 15 seconds without a fresh accepted fix', ()
   assert.match(h.element('eta-arrival').textContent, /GPS 신호/);
 });
 
-test('stationary GPS retains zero speed and suspends the displayed walking ETA', () => {
+test('standing still with GPS on shows the walking time for the saved pace, labelled as not live', () => {
   const h = harness(); h.app.startTracking(); h.position({speed: 0}); addRoute(h);
-  assert.equal(h.app.estimate(h.now).seconds, null);
-  assert.equal(h.element('walking-speed').textContent, '0.0 km/h');
-  assert.equal(h.element('eta-minutes').textContent, '--');
-  assert.match(h.element('eta-arrival').textContent, /멈춰/);
+  // 100 m at the default 4.3 km/h.
+  assert.equal(h.app.estimate(h.now).seconds, 84);assert.equal(h.app.estimate(h.now).walking, false);
+  assert.equal(h.element('walking-speed').textContent, '4.3 km/h');
+  assert.equal(h.element('eta-minutes').textContent, '2');
+  assert.match(h.element('eta-arrival').textContent, /설정 속도 기준/);
+  assert.match(h.element('tracking-tag').innerHTML, /저장 속도 예상/);
+  // Once walking, the live speed takes over.
+  h.advance(1000); h.position({speed: 2, latitude: 0.00001}); h.app.render();
+  assert.equal(h.app.estimate(h.now).walking, true);assert.match(h.element('tracking-tag').innerHTML, /실시간 예상/);
+  assert.doesNotMatch(h.element('eta-arrival').textContent, /설정 속도 기준/);
 });
 
 test('invalid GPS fixes suspend ETA without replacing the last accepted point', () => {
@@ -333,11 +341,14 @@ test('onboarding new samples after a long interruption must recalibrate',async()
   assert.equal(h.element('onboarding-finish').disabled,false);
   h.advance(31000);h.position({speed:1.2});assert.equal(h.element('onboarding-finish').disabled,true);
 });
-test('skip keeps default unmeasured label and never starts GPS or external map', async()=>{
- const h=harness();await h.element('onboarding-skip').emit('click');
- assert.equal(h.watches.length,0);assert.equal(h.app.state.mapEnabled,false);
+test('a first visit opens on the map with the default pace labelled as unmeasured and no GPS', async()=>{
+ const h=harness();
+ assert.equal(h.document.body.classList.contains('onboarding'),false);assert.equal(h.document.body.classList.contains('locked'),false);
+ assert.equal(h.watches.length,0);assert.equal(h.app.state.mapEnabled,true);
  assert.match(h.element('journey-pace-note').textContent,/기본 속도.*실제 측정값이 아니에요/);
  assert.equal(h.element('onboarding-card').classList.contains('hidden'),true);
+ // The map offers the measurement until a personal pace exists.
+ assert.equal(h.document.body.classList.contains('no-pace'),true);
 });
 test('completed speed survives destination transition and manual adjustment changes provenance',async()=>{
  const h=harness();await h.element('onboarding-start').emit('click');
@@ -400,7 +411,7 @@ async function finishCalibration(h, speed=1.2) {
   assert.equal(h.element('onboarding-finish').disabled,false);
   await h.element('onboarding-finish').emit('click');
 }
-test('calibrated speed is persisted without coordinates and restored without GPS or map consent', async()=>{
+test('calibrated speed is persisted without coordinates and restored without GPS', async()=>{
   const h=harness(); await finishCalibration(h);
   const profile=JSON.parse(h.storage.get(PACE_KEY));
   assert.deepEqual(Object.keys(profile).sort(),['measuredAt','origin','speed','version']);
@@ -411,16 +422,16 @@ test('calibrated speed is persisted without coordinates and restored without GPS
   assert.equal(restored.document.body.classList.contains('onboarding'),false);
   assert.equal(restored.element('onboarding-card').classList.contains('hidden'),true);
   assert.equal(restored.element('base-speed').value,'4.3');
-  assert.equal(restored.watches.length,0);assert.equal(restored.app.state.mapEnabled,false);
+  assert.equal(restored.watches.length,0);assert.equal(restored.document.body.classList.contains('no-pace'),false);
   assert.equal(restored.app.state.position,null);assert.equal(restored.app.state.destination,null);
 });
-test('bad stored profiles never become measured speeds or bypass onboarding',()=>{
+test('bad stored profiles never become measured speeds: the measurement is still offered',()=>{
   for(const profile of ['not JSON','null','{}',JSON.stringify({version:2,speed:1.2,measuredAt:1}),
     ...[null,'1.2',0,-1,0.39,3.51,1e99].map(speed=>JSON.stringify({version:1,speed,measuredAt:1700000000000})),
     JSON.stringify({version:1,speed:1.2,measuredAt:'yesterday'})]) {
     const h=harness({storage:new Map([[PACE_KEY,profile]])});
     assert.equal(h.app.state.speedOrigin,'default');assert.equal(h.watches.length,0);
-    assert.equal(h.document.body.classList.contains('onboarding'),true);
+    assert.equal(h.document.body.classList.contains('no-pace'),true);
   }
 });
 test('blocked storage reads and access do not prevent app startup or calibration',async()=>{
@@ -489,8 +500,9 @@ test('stale samples cannot be rescued by pressing stop',async()=>{
  assert.equal(h.element('onboarding-finish').disabled,true);
 });
 
-test('map remains explicit opt-in with a visible explanation during GPS calibration',async()=>{
-  const h=harness(); await h.element('onboarding-start').emit('click');h.position();
+test('a map that was switched off stays off during the measurement until it is turned on again',async()=>{
+  const h=harness(); await h.element('disable-map').emit('click');
+  await h.element('recalibrate-button').emit('click');await h.element('onboarding-start').emit('click');h.position();
   assert.equal(h.app.state.mapEnabled,false);
   assert.equal(h.element('onboarding-map-view').classList.contains('hidden'),true);
   assert.match(h.element('onboarding-map-status').textContent,/아래 버튼/);
@@ -575,7 +587,7 @@ test('new destination invalidates in-flight lighting results',async()=>{
 });
 
 test('navigation requires live GPS and suppresses stale directions',()=>{
- const h=harness(); addRoute(h); h.app.state.route.steps=[{at:70,type:'turn',modifier:'left',name:'길'}];
+ const h=harness(); addRoute(h); h.app.stopTracking(); h.app.state.route.steps=[{at:70,type:'turn',modifier:'left',name:'길'}];
  h.app.render(); assert.match(h.element('navigation-direction').textContent,/걷기를 시작/);
  h.app.startTracking();h.position();h.app.render();assert.match(h.element('navigation-direction').textContent,/왼쪽/);
  h.advance(16000);h.app.render();assert.match(h.element('navigation-direction').textContent,/GPS 갱신 대기/);
@@ -848,8 +860,9 @@ test('choosing a destination raises a collapsed sheet to half, and leaves an ope
   assert.equal(body.classList.contains('sheet-open'),true);
 });
 
-test('a destination set during the pace measurement does not open the hidden sheet',()=>{
-  const h=harness();
+test('a destination set during the pace measurement does not open the hidden sheet',async()=>{
+  const h=harness();await h.element('recalibrate-button').emit('click');
+  assert.equal(h.document.body.classList.contains('onboarding'),true);
   h.app.setDestination([37.57,126.98],'Destination');
   assert.equal(h.document.body.classList.contains('sheet-open'),false);
 });
@@ -880,7 +893,7 @@ test('a pin that is already visible, or a map that is off, is left alone',async(
   const visible=await mapScreen({pin:{x:180,y:200}});
   visible.mapClick(37.57,126.98);assert.deepEqual(visible.pans,[]);
   const off=harness({sheetHeights:[149,446,648],pin:{x:180,y:350}});
-  await off.element('onboarding-skip').emit('click');Object.assign(off.element('sheet'),{offsetTop:108,offsetHeight:648});off.element('map').offsetWidth=375;
+  await off.element('disable-map').emit('click');Object.assign(off.element('sheet'),{offsetTop:108,offsetHeight:648});off.element('map').offsetWidth=375;
   off.mapClick(37.57,126.98);assert.deepEqual(off.pans,[]);
 });
 test('a pin under the search box and chips, or at the side edge, is panned in too',async()=>{
@@ -890,9 +903,9 @@ test('a pin under the search box and chips, or at the side edge, is panned in to
 });
 test('a message that appears raises a collapsed sheet once; one that only updates does not',async()=>{
   const h=harness();const open=()=>h.document.body.classList.contains('sheet-open');
-  await h.element('onboarding-skip').emit('click');
-  await h.element('set-start').emit('click');
-  assert.match(h.element('notice').textContent,/온라인 지도를 켠 뒤/);assert.equal(open(),false,'set-start itself collapses the sheet');
+  await h.element('disable-map').emit('click');
+  assert.match(h.element('notice').textContent,/온라인 지도를 껐어요/);assert.equal(open(),true,'a new message raises the sheet');
+  await h.element('sheet-scrim').emit('click');assert.equal(open(),false);
   // Still showing: the same text again, or new text, does not pull the sheet back up.
   await h.element('disable-map').emit('click');
   assert.match(h.element('notice').textContent,/온라인 지도를 껐어요/);assert.equal(open(),false);
@@ -911,6 +924,7 @@ test('the GPS recovery box raises a collapsed sheet when it appears, not on ever
 test('messages do not raise the sheet during the pace measurement, in demo mode or under a finger',async()=>{
   let dragging=false;
   const h=harness({dragging:()=>dragging});const open=()=>h.document.body.classList.contains('sheet-open');
+  await h.element('recalibrate-button').emit('click');
   await h.element('disable-map').emit('click');assert.equal(open(),false,'pace measurement');
   await h.element('onboarding-skip').emit('click');await h.element('notice').emit('click');
   dragging=true;await h.element('disable-map').emit('click');assert.equal(open(),false,'dragging');
@@ -990,4 +1004,23 @@ test('when the walking route arrives the panel drops to its summary so the route
   // Looking at the bus or meeting panel is not interrupted by a route that arrives later.
   await h.element('view-bus').emit('click');h.app.setDestination([37.562,126.97],'Second');await flushAsync();
   assert.equal(h.app.sheet.level,1);
+});
+
+test('measuring a pace asks for login first when signed out and continues to the measurement after it',async()=>{
+  const h=harness({signedOut:true});const body=h.document.body;
+  await h.element('measure-cta').emit('click');
+  assert.equal(body.classList.contains('locked'),true);assert.equal(body.classList.contains('onboarding'),false);assert.equal(h.watches.length,0);
+  // Going back leaves the map as it was and forgets the pending measurement.
+  await h.element('login-cancel').emit('click');assert.equal(body.classList.contains('locked'),false);
+  h.login.onSignedIn({uid:'friend'});assert.equal(body.classList.contains('onboarding'),false);
+  // Asked again, then signed in: the measurement screen opens without another tap.
+  await h.element('recalibrate-button').emit('click');assert.equal(body.classList.contains('locked'),true);
+  h.login.onSignedIn({uid:'friend'});assert.equal(body.classList.contains('onboarding'),true);
+});
+test('a signed-in user goes straight to the measurement, and the offer disappears once a pace is saved',async()=>{
+  const h=harness();const body=h.document.body;
+  await h.element('measure-cta').emit('click');
+  assert.equal(body.classList.contains('locked'),false);assert.equal(body.classList.contains('onboarding'),true);
+  await finishCalibration(h);
+  assert.equal(body.classList.contains('onboarding'),false);assert.equal(body.classList.contains('no-pace'),false);
 });

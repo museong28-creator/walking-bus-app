@@ -6,7 +6,8 @@ import {createAccountSession} from '../src/firebase-session.js';
 function harness({failLoad = false} = {}) {
   const elements = new Map(), classes = new Set(['locked']);
   const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: id === 'login-status' ? 'initial disclosure' : '', disabled: false, events: {}, addEventListener(name, fn) { this.events[name] = fn; }}); return elements.get(id); };
-  const body = {classList: {toggle(name, on) { if (on) classes.add(name); else classes.delete(name); }}};
+  // The app adds 'locked' when it shows this screen; the gate only ever removes it.
+  const body = {classList: {remove(name) { classes.delete(name); }}};
   let user = null, watch, loads = 0, logins = 0, loginError = null;
   const session = createAccountSession({loadSDK: async () => {
     loads++; if (failLoad) throw new Error('offline');
@@ -20,7 +21,7 @@ function harness({failLoad = false} = {}) {
     get loads() { return loads; }, get logins() { return logins; }, failLogin(error) { loginError = error; }, restore(value) { user = value; }};
 }
 
-test('the app stays locked and loads nothing from Google until the button is pressed', () => {
+test('the login screen loads nothing from Google until the button is pressed', () => {
   const h = harness();
   assert.equal(h.locked(), true); assert.equal(h.loads, 0); assert.deepEqual(h.events, []);
   assert.equal(h.$('login-start').textContent, 'Google로 시작하기');
@@ -66,11 +67,11 @@ test('a network failure while preparing is reported and leaves the first step av
   assert.equal(h.$('login-start').textContent, 'Google로 시작하기'); assert.equal(h.$('login-start').disabled, false);
 });
 
-test('logging out locks the app again and restores the disclosure', async () => {
+test('logging out returns to the map, not to the login screen, and restores the disclosure', async () => {
   const h = harness();
   await h.click(); await h.click();
   await h.session.logout();
-  assert.equal(h.locked(), true); assert.deepEqual(h.events, ['in:friend-uid', 'out']);
+  assert.equal(h.locked(), false); assert.deepEqual(h.events, ['in:friend-uid', 'out']);
   assert.equal(h.$('login-status').textContent, 'initial disclosure');
 });
 
