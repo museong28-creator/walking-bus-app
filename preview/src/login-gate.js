@@ -15,14 +15,24 @@ export function initLoginGate({document: doc = document, session, onSignedIn = (
     $('login-start').disabled = busy;
     // Loading the login library takes a network round trip. Safari only allows the account
     // window to open directly from a tap, so choosing the account is a second tap.
-    $('login-start').textContent = busy ? '연결 중…' : session.ready ? 'Google 계정 선택' : 'Google로 시작하기';
+    $('login-start').textContent = busy ? '연결 중…' : 'Google로 시작하기';
   };
+  // Loads the login library ahead of the tap. If this tab is still signed in, that alone unlocks.
+  async function prepare() {
+    if (busy || session.ready || session.user) return;
+    busy = true; render();
+    try { await session.prepare(); }
+    catch (error) { $('login-status').textContent = loginErrorMessage(error); }
+    finally { busy = false; render(); }
+  }
   $('login-start').addEventListener('click', async () => {
     if (busy || session.user) return;
     busy = true; render();
     try {
       if (!session.ready) {
         await session.prepare();
+        // Reached only when the early preparation failed or was skipped. A browser blocks an account
+        // window that does not open directly from a tap, so the user has to tap once more.
         if (!session.user) $('login-status').textContent = '준비됐어요. 한 번 더 눌러 Google 계정을 선택해 주세요.';
       } else {
         $('login-status').textContent = 'Google 창에서 계정을 선택해 주세요.';
@@ -39,4 +49,5 @@ export function initLoginGate({document: doc = document, session, onSignedIn = (
     render();
   });
   render();
+  return {prepare};
 }

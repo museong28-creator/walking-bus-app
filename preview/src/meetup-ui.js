@@ -50,7 +50,7 @@ export function initMeetupUI({map,L = globalThis.L,askConsent,notice,formatTime,
     $('share-location').disabled = shareBusy || Boolean(client?.startPending || client?.stopping);
     const sharing = Boolean(client?.sharing || client?.startPending);
     $('share-location').classList.toggle('hidden',sharing); $('stop-sharing').classList.toggle('hidden',!sharing);
-    $('sharing-badge').textContent = active ? sharing ? '내 위치 공유 중' : '약속방 연결됨' : $('sharing-server').value.trim() ? '약속 만들 수 있어요' : '서버 설정 필요';
+    $('sharing-badge').textContent = active ? sharing ? '내 위치 공유 중' : '약속방 연결됨' : $('sharing-server').value.trim() ? '약속 만들 수 있어요' : '위치 공유 준비 중';
     const host = room && client?.session?.memberId === room.hostMemberId;
     $('close-room').classList.toggle('hidden',!host); $('leave-room').textContent = host ? '나가기 (모두 종료)' : '약속방 나가기';
     $('invite-controls').classList.toggle('hidden',!invitation || !active);
