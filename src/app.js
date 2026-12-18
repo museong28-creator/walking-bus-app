@@ -185,7 +185,6 @@ $('sheet-board').addEventListener('click', event => {
   setSheet(sheetLevel === 0);
 });
 $('sheet-grip').addEventListener('click', () => setLevel((sheetLevel + 1) % 3));
-$('chip-bus').addEventListener('click', () => showView('bus'));
 // The message strip is part of the sheet; tapping it puts it away.
 $('notice').addEventListener('click', () => notice());
 const state = {start:null, position:null, destination:null, route:null, routes:[], selectedRoute:0, lampResults:null, lampBusy:false, lampMessage:'등록 가로등 정보는 별도로 조회해요. 실제 밝기/점등 상태는 알 수 없어요.', tracking:false, watchId:null, watchEpoch:0,

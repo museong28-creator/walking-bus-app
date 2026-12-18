@@ -78,13 +78,12 @@
         <div id="map" aria-label="지도. 클릭하면 목적지로 설정됩니다."></div>
         <form id="search-form" class="search-bar" role="search">
           <label class="sr-only" for="search-input">목적지 이름 또는 위도, 경도</label>
-          <input id="search-input" name="place" type="text" inputmode="text" lang="ko" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="어디로 걸어가세요? (예: 대구대)" maxlength="180" autocomplete="off">
+          <input id="search-input" name="place" type="text" inputmode="text" lang="ko" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="어디로 걸어가세요?" maxlength="180" autocomplete="off">
           <button type="button" id="search-clear" class="search-clear hidden" aria-label="검색어 지우기" title="검색어 지우기">지우기</button>
           <button type="submit" id="search-button" class="search-submit">검색</button>
         </form>
         <div class="chips" role="group" aria-label="빠른 버튼">
           <button id="map-stops" class="chip chip-stops" type="button" title="주변 정류장 찾기 / 실시간 버스 미연결">주변 정류장</button>
-          <button id="chip-bus" class="chip chip-bus" type="button">대구대 894번</button>
           <button id="set-start" class="chip chip-start" type="button" aria-pressed="false" title="지도를 눌러 출발지 지정">출발지 지정</button>
           <button id="fit-map" class="chip chip-fit" type="button" title="출발지와 목적지 함께 보기">전체 경로</button>
           <button id="set-destination" class="hidden" type="button" aria-pressed="true" title="지도를 눌러 목적지 지정">목적지 지정</button>
