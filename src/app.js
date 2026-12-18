@@ -110,10 +110,19 @@ $('onboarding-finish').addEventListener('click', () => {
 $('onboarding-skip').addEventListener('click', () => {if (state.tracking) stopTracking();leaveOnboarding();render();});
 // The map and routing work for anyone. Measuring and saving a personal pace needs an account,
 // so the login screen appears only at that point and continues to the measurement afterwards.
-let afterLogin = null;
-function requireLogin(action) {
+let afterLogin = null, loginGate = null;
+const LOGIN_REASONS = {
+  pace: ['내 속도를 재려면 로그인이 필요해요', '측정한 속도를 내 계정으로 쓰기 위해서예요. 지도와 길찾기는 로그인 없이도 쓸 수 있어요.'],
+  friends: ['친구를 추가하려면 로그인이 필요해요', '내 아이디(닉네임)와 친구 목록을 내 계정에 저장하기 위해서예요. 지도와 길찾기는 로그인 없이도 쓸 수 있어요.'],
+};
+function requireLogin(action, reason = 'pace') {
   if (accountSession.user) { action(); return; }
-  afterLogin = action; setMore(false); document.body?.classList.add('locked');
+  afterLogin = action; setMore(false);
+  [$('login-title').textContent, $('login-reason').textContent] = LOGIN_REASONS[reason] || LOGIN_REASONS.pace;
+  document.body?.classList.add('locked');
+  // Opening this card is the decision to sign in, so the login is prepared now and the button
+  // opens the Google account window on its first tap.
+  loginGate?.prepare();
 }
 function zoomMap(steps) { if (map.zoomBy) map.zoomBy(steps); else if (steps > 0) map.zoomIn?.(); else map.zoomOut?.(); }
 $('zoom-in').addEventListener('click', () => zoomMap(1));
@@ -197,10 +206,12 @@ const consentQueue = [];
 let meetingUI = null, busPilotUI = null;
 let lastTick = Date.now();
 
-const map = mapAPI.map('map', {zoomControl:false, attributionControl:true}).setView([37.5665,126.9780],15);
+// Where the map opens before any position is known: the campus this service is used around.
+const HOME_VIEW = PILOT_STOP.point;
+const map = mapAPI.map('map', {zoomControl:false, attributionControl:true}).setView([...HOME_VIEW],16);
 const tiles = mapAPI.tileLayer(SERVICES.tiles, {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'});
 const pathLayer = mapAPI.layerGroup().addTo(map), markerLayer = mapAPI.layerGroup().addTo(map), stopLayer = mapAPI.layerGroup().addTo(map);
-const calibrationMap = mapAPI.map('onboarding-map-view',{zoomControl:false,attributionControl:true}).setView([37.5665,126.9780],15);
+const calibrationMap = mapAPI.map('onboarding-map-view',{zoomControl:false,attributionControl:true}).setView([...HOME_VIEW],16);
 const calibrationLayer = mapAPI.layerGroup().addTo(calibrationMap);
 const pilotLayer = mapAPI.layerGroup().addTo(map);
 const calibrationTiles = mapAPI.tileLayer(SERVICES.tiles,{maxZoom:19,attribution:'© OpenStreetMap contributors'});
@@ -320,7 +331,7 @@ function enableMap() {
   // Agreeing once unlocks the rest of the first-visit flow, even if the map itself then fails to load.
   document.body?.classList.add('map-agreed');
   tileWarning = false; state.mapEnabled = true; $('onboarding-map-view').classList.remove('hidden'); $('onboarding-map').classList.add('hidden'); $('onboarding-map-status').textContent = '온라인 지도를 불러오고 있어요. 위치 측정 후 내 위치로 이동해요.'; calibrationTiles.addTo(calibrationMap); tiles.addTo(map); $('map-gate').classList.add('hidden');
-  $('map-caption').textContent = state.position ? `지도: ${mapProvider} / 실제 현장 상황과 다를 수 있어요` : '초기 지도: 서울 시청 / 현재 위치가 아니에요';
+  $('map-caption').textContent = state.position ? `지도: ${mapProvider} / 실제 현장 상황과 다를 수 있어요` : '초기 지도: 대구대 / 현재 위치가 아니에요';
   refreshMaps();
 }
 $('enable-map').addEventListener('click', enableMap);
@@ -479,7 +490,7 @@ async function requestWakeLock(epoch) {
       state.wakeLock = lock;
       lock.addEventListener('release', () => { if (state.wakeLock === lock) state.wakeLock = null; });
     }
-  } catch { if (state.tracking && epoch === state.watchEpoch) $('gps-note').textContent = '화면 자동 잠금을 막지 못했어요. 화면을 켜 두세요. 잠그거나 앱을 전환하면 측정이 중지돼요.'; }
+  } catch { if (state.tracking && epoch === state.watchEpoch && !state.autoRoute) $('gps-note').textContent = '화면 자동 잠금을 막지 못했어요. 화면을 켜 두세요. 잠그거나 앱을 전환하면 측정이 중지돼요.'; }
 }
 function stopTracking() {
   if (state.tracking) calibration.readyAtStop = calibrationReady();
@@ -614,8 +625,11 @@ function checkGpsWait(now) {
   const missingSpeed = calibration.active ? !calibrationReady() && now - calibration.started >= 180000 : tracker.current === null && now-state.trackingStarted >= 45000;
   if (!missingFix && !missingSpeed) return;
   stopTracking();
-  state.gpsIssue = missingFix ? '25초 동안 정확한 위치를 받지 못했어요. 실외에서 위치 권한과 정확한 위치 설정을 확인한 뒤 다시 시도해 주세요.' : '충분한 보행 표본을 모으지 못했어요. 탁 트인 곳에서 다시 측정하거나 속도를 직접 입력해 주세요.';
-  notice(state.gpsIssue);
+  // Waiting only to start a route: the way forward is to pick the start point, not to retry outdoors.
+  const waitingToRoute = !calibration.active && state.destination && !state.route;
+  state.gpsIssue = missingFix ? waitingToRoute ? '25초 동안 정확한 위치를 받지 못했어요. 위의 "출발지 지정"을 누른 뒤 지도에서 출발지를 직접 골라 주세요.' : '25초 동안 정확한 위치를 받지 못했어요. 실외에서 위치 권한과 정확한 위치 설정을 확인한 뒤 다시 시도해 주세요.' : '충분한 보행 표본을 모으지 못했어요. 탁 트인 곳에서 다시 측정하거나 속도를 직접 입력해 주세요.';
+  // The recovery box already shows this text with its buttons: a second copy as a notice only repeats it.
+  notice(); render();
 }
 $('gps-retry').addEventListener('click', () => { stopTracking(); startTracking(); });
 $('gps-use-saved').addEventListener('click', () => {
@@ -889,7 +903,7 @@ function exitDemo() {
   $('destination-detail').textContent = '장소 검색이나 좌표 입력도 가능해요'; $('clear-destination').classList.add('hidden');
   $('map-tip').textContent = '지도를 눌러 목적지를 정하세요';
   if (!state.mapEnabled) $('map-gate').classList.remove('hidden');
-  $('map-caption').textContent = state.mapEnabled ? '초기 지도: 서울 시청 / 현재 위치가 아니에요' : '온라인 지도 꺼짐';
+  $('map-caption').textContent = state.mapEnabled ? '초기 지도: 대구대 / 현재 위치가 아니에요' : '온라인 지도 꺼짐';
   draw(); render();
 }
 
@@ -917,6 +931,7 @@ render();
 if (SHARING_SERVER_ORIGIN) { $('sharing-server').value = SHARING_SERVER_ORIGIN; $('sharing-server-settings').classList.add('hidden'); }
 // Without one, the screen says so plainly instead of leaving people to wonder why nothing happens.
 $('friends-unavailable').classList.toggle('hidden', Boolean(SHARING_SERVER_ORIGIN));
+document.body?.classList.toggle('no-sharing-server', !SHARING_SERVER_ORIGIN);
 meetingUI = initMeetupUI({map,L:mapAPI,askConsent,notice,formatTime,
   getContext:() => ({...state,estimate:estimate(Date.now()),fix:tracker.lastFix}),
   requestGps:startTracking,
@@ -926,12 +941,12 @@ meetingUI = initMeetupUI({map,L:mapAPI,askConsent,notice,formatTime,
 
 // Signing in is also the agreement to connect the map: the button says so. First-time users
 // continue to the pace measurement with their location shown, returning users to the map.
-initLoginGate({session:accountSession,
+loginGate = initLoginGate({session:accountSession,
   onSignedIn:() => { const action = afterLogin; afterLogin = null; action?.(); render(); },
   onSignedOut:() => { if (state.tracking) stopTracking(); meetingUI?.pauseSharing('로그아웃해서 위치 공유를 중지했어요.'); setMore(false); render(); }
 });
 
-initFriendsUI({session:accountSession,requireLogin});
+initFriendsUI({session:accountSession,requireLogin:action => requireLogin(action,'friends')});
 
 // An opened invitation belongs to the meeting view.
 if (window.location?.hash?.includes('meeting=1')) showView('meet');

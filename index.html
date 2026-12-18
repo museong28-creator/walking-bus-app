@@ -26,7 +26,7 @@
   <section class="login-gate" aria-labelledby="login-title">
     <div class="login-card">
       <strong id="login-title">내 속도를 재려면 로그인이 필요해요</strong>
-      <p class="microcopy">측정한 속도를 내 계정으로 쓰기 위해서예요. 지도와 길찾기는 로그인 없이도 쓸 수 있어요.</p>
+      <p class="microcopy" id="login-reason">측정한 속도를 내 계정으로 쓰기 위해서예요. 지도와 길찾기는 로그인 없이도 쓸 수 있어요.</p>
       <button id="login-start" class="primary wide">Google로 시작하기</button>
       <p id="login-status" class="microcopy" role="status">로그인하면 Google 계정의 이름과 이메일이 이 앱의 로그인에 제공돼요.</p>
       <button id="login-cancel" class="link-button">지도로 돌아가기</button>
@@ -94,7 +94,7 @@
           <button id="enable-map" class="primary">온라인 지도 켜기</button>
           <small id="map-provider-consent">지도를 켜면 화면에 보이는 지역과 IP가 지도 서버에 전달돼요.</small>
         </div>
-        <p class="map-strip sr-only"><span class="map-tip" id="map-tip">지도를 눌러 목적지를 정하세요</span><span class="map-caption" id="map-caption">초기 지도: 서울 시청 / 현재 위치가 아니에요</span></p>
+        <p class="map-strip sr-only"><span class="map-tip" id="map-tip">지도를 눌러 목적지를 정하세요</span><span class="map-caption" id="map-caption">초기 지도: 대구대 / 현재 위치가 아니에요</span></p>
       </div>
       
     </section>
@@ -252,7 +252,7 @@
           <div class="link-row"><button type="button" id="clear-deadline" class="text-button">약속 시간 해제</button></div>
           <p class="microcopy">설정 속도는 안전을 보장하지 않아요. 빠듯하면 시간을 조정하거나 다음 버스를 확인하세요. 뛰거나 무리하게 속도를 높이지 마세요.</p>
           <section class="friends-section" id="friends-tools" aria-label="친구와 약속">
-          <h3>친구와 함께 <span class="tag tag-outline" id="sharing-badge">서버 설정 필요</span></h3>
+          <h3>친구와 함께 <span class="tag tag-outline" id="sharing-badge">위치 공유 준비 중</span></h3>
           <div class="friend-card" id="friend-ids">
             <strong>아이디로 친구 추가</strong>
             <button id="friends-login" class="primary wide" type="button">로그인하고 친구 추가하기</button>
@@ -267,7 +267,7 @@
             <p id="friend-id-empty" class="microcopy hidden">아직 추가한 친구가 없어요. 친구의 아이디를 물어봐서 추가해 보세요.</p>
           </div>
           <div id="room-setup">
-            <p id="friends-unavailable" class="note-box">친구와 위치를 주고받는 서버가 아직 연결되지 않았어요. 연결되면 아래에서 바로 약속을 만들 수 있어요.</p>
+            <p id="friends-unavailable" class="note-box">친구와 실시간으로 위치를 함께 보는 기능은 준비 중이에요. 지금은 아이디로 친구를 추가해 둘 수 있어요.</p>
             <div class="friend-card">
               <strong>약속 만들기</strong>
               <ol class="how-steps" aria-label="친구와 약속하는 순서">

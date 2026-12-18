@@ -369,6 +369,8 @@ body:not(.has-destination) .hero-main .place-eta, body:not(.has-destination) .he
 .friend-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--outline); border-radius: 16px; }
 .friend-card > strong { font-size: 17px; font-weight: 800; }
 #room-setup { gap: 12px; }
+/* Until a sharing server is connected, forms that cannot work are not shown. An opened invite link still shows them (it carries its own server). */
+.no-sharing-server:not(.has-invite) #room-setup > :not(#friends-unavailable) { display: none; }
 .my-id { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--highlight); font-size: 14px; }
 .my-id b { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
 .inline-field { display: flex; gap: 8px; }

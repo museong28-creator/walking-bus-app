@@ -7,6 +7,7 @@ import {nextManeuver} from '../src/navigation.js';
 import * as core from '../src/core.js';
 import {createMapAPI} from '../src/map-adapter.js';
 import {SERVICES} from '../src/services.js';
+import {PILOT_STOP} from '../src/bus-pilot.js';
 
 // Run the actual application source with its external browser surfaces replaced.
 // This tests event/state integration, not CSS layout, Leaflet rendering, or Safari APIs.
@@ -66,7 +67,7 @@ function harness(options = {}) {
   };
   const window = Object.assign(new FakeTarget(), {isSecureContext: options.secure ?? true, localStorage});
   if(options.storageAccessError) Object.defineProperty(window,'localStorage',{get(){throw new Error('SecurityError');}});
-  let loginHooks = null;
+  let loginHooks = null, prepared = 0;
   const watches = [], cleared = [], intervals = [], busTargets = [], locations = [], centers = [], pans = [], timers = new Map();
   const navigator = {
     geolocation: {
@@ -88,7 +89,7 @@ function harness(options = {}) {
     polyline: layer, marker: layer, divIcon: value => value, latLngBounds: value => value};
   class ClockDate extends Date { static now() { return now; } }
   const context = vm.createContext({
-    ...core, nextManeuver, SERVICES, createMapAPI, KAKAO_JAVASCRIPT_KEY:'', SHARING_SERVER_ORIGIN: options.sharingServer || '', document, window, navigator, L, Date: ClockDate, Intl, AbortController, console,
+    ...core, nextManeuver, SERVICES, PILOT_STOP, createMapAPI, KAKAO_JAVASCRIPT_KEY:'', SHARING_SERVER_ORIGIN: options.sharingServer || '', document, window, navigator, L, Date: ClockDate, Intl, AbortController, console,
     setInterval: callback => { intervals.push(callback); return intervals.length; },
     setTimeout: callback => { const id=Symbol();timers.set(id,callback);return id; }, clearTimeout:id=>timers.delete(id),
     getWalkingRoute: async () => {throw new Error('Unexpected network request');},
@@ -96,13 +97,13 @@ function harness(options = {}) {
     getRouteLamps: options.getRouteLamps || (async () => {throw new Error('Unexpected network request');}),
     searchPlaces: options.searchPlaces || (async () => {throw new Error('Unexpected network request');}),
     getNearbyStops: options.getNearbyStops || (async () => {throw new Error('Unexpected network request');}),
-    initAccountUI: () => (options.signedOut ? {user:null} : {user:{uid:'test-user'}}), initLoginGate: hooks => { loginHooks = hooks; }, initFriendsUI: () => ({reload() {}}), initBusPilot: () => ({render(){}}),
+    initAccountUI: () => (options.signedOut ? {user:null} : {user:{uid:'test-user'}}), initLoginGate: hooks => { loginHooks = hooks; return {prepare() { prepared++; }}; }, initFriendsUI: () => ({reload() {}}), initBusPilot: () => ({render(){}}),
     createSheet: hooks => { let level = 0; sheetHooks = hooks; return {get level() { return level; },get height() { return (options.sheetHeights || [0,0,0])[level]; },peek:0,get dragging() { return Boolean(options.dragging?.()); },setLevel(next) { level = next; hooks.onLayout?.(); },layout() { hooks.onLayout?.(); },reveal() {}}; },
     initMeetupUI: () => ({refresh() {},pauseSharing() {},destinationChanged() {},useBusTime(timestamp) {busTargets.push(timestamp);}}),
   });
   vm.runInContext(appSource, context, {filename: 'src/app.js'});
   return {
-    get login() { return loginHooks; }, zooms,
+    get login() { return loginHooks; }, get prepared() { return prepared; }, zooms,
     app: context.appTest, element, document, window, navigator, watches, cleared, busTargets, storage, locations, centers, pans,
     get pin() { return map.latLngToContainerPoint(); }, dragSheet() { sheetHooks.onDragStart?.(); },
     timeout() { for (const callback of [...timers.values()]) callback(); timers.clear(); },
@@ -1086,4 +1087,27 @@ test('after GPS fails, a start point picked by hand still gives a route and a wa
     assert.notEqual(h.app.estimate(h.now).seconds,null);assert.notEqual(h.element('eta-minutes').textContent,'--');
     assert.equal(h.element('gps-recovery').classList.contains('hidden'),true);
   }
+});
+
+test('the login card says why it appeared and prepares the login as it opens',async()=>{
+  const h=harness({signedOut:true});
+  await h.element('measure-cta').emit('click');
+  assert.match(h.element('login-title').textContent,/내 속도를 재려면/);assert.equal(h.prepared,1);
+  await h.element('login-cancel').emit('click');
+  // Signed in, nothing is prepared or shown.
+  const signedIn=harness();await signedIn.element('measure-cta').emit('click');
+  assert.equal(signedIn.prepared,0);assert.equal(signedIn.document.body.classList.contains('locked'),false);
+});
+test('no accurate position while waiting to route gives one message that says to pick the start point',async()=>{
+  const h=harness();h.app.state.routeConsent=true;
+  h.mapClick(37.561,126.97);h.position({accuracy:120,latitude:37.56,longitude:126.97});
+  h.advance(26000);h.tick();
+  assert.equal(h.app.state.tracking,false);
+  assert.match(h.element('gps-problem').textContent,/출발지 지정/);assert.equal(h.element('gps-recovery').classList.contains('hidden'),false);
+  // The same sentence is not repeated as a notice.
+  assert.equal(h.element('notice').textContent,'');
+});
+test('the map opens on the campus, not on Seoul',()=>{
+  const h=harness();
+  assert.deepEqual([...h.centers[0]],[...PILOT_STOP.point]);assert.match(h.element('map-caption').textContent,/대구대/);
 });
