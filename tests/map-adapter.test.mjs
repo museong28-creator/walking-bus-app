@@ -67,3 +67,15 @@ test('Kakao offers the Leaflet-named pixel helpers: a point inside the map eleme
   assert.deepEqual(f.maps[0].pans,[[0,80]]);assert.equal(f.maps[0].level,level);
   map.disable();
 });
+
+test('zoom buttons step the Kakao level one at a time, keep the centre, and stop at the closest level',async()=>{
+  const f=fake(),api=createMapAPI({key:'public-key',...f}),map=api.map('map').setView([35,129],17);
+  const pending=map.enable();f.scripts[0].onload();await pending;
+  const start=map.instance.getLevel();
+  map.zoomBy(1);assert.equal(map.instance.getLevel(),start-1);
+  map.zoomBy(-1);map.zoomBy(-1);assert.equal(map.instance.getLevel(),start+1);
+  for(let i=0;i<20;i++)map.zoomBy(1);assert.equal(map.instance.getLevel(),1);
+  assert.deepEqual(map.point,[35,129]);
+  // Before the map exists the buttons do nothing harmful.
+  assert.doesNotThrow(()=>api.map('other').zoomBy(1));
+});

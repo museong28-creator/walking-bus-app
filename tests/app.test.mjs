@@ -80,8 +80,8 @@ function harness(options = {}) {
   const layer = () => ({
     addTo() { return this; }, remove() {}, clearLayers() {}, on() { return this; }, bindPopup() { return this; },
   });
-  const mapEvents = new Map(); let sheetHooks = {};
-  const map = {...layer(), on(type, callback) { mapEvents.set(type,callback); return this; }, setView(point) { centers.push(point); return this; }, fitBounds() { return this; },
+  const mapEvents = new Map(); let sheetHooks = {}; const zooms = [];
+  const map = {...layer(), on(type, callback) { mapEvents.set(type,callback); return this; }, setView(point) { centers.push(point); return this; }, fitBounds() { return this; }, zoomBy(steps) { zooms.push(steps); return this; },
     // options.pin: where the destination is inside the map element. A pan moves it, like a real map.
     latLngToContainerPoint() { return options.pin ? {x:options.pin.x - pans.reduce((sum,pan) => sum + pan[0],0),y:options.pin.y - pans.reduce((sum,pan) => sum + pan[1],0)} : null; }, panBy(offset) { pans.push(offset); return this; }};
   const L = {map: () => map, control: {zoom: () => layer()}, tileLayer: layer, layerGroup: layer,
@@ -102,7 +102,7 @@ function harness(options = {}) {
   });
   vm.runInContext(appSource, context, {filename: 'src/app.js'});
   return {
-    get login() { return loginHooks; },
+    get login() { return loginHooks; }, zooms,
     app: context.appTest, element, document, window, navigator, watches, cleared, busTargets, storage, locations, centers, pans,
     get pin() { return map.latLngToContainerPoint(); }, dragSheet() { sheetHooks.onDragStart?.(); },
     timeout() { for (const callback of [...timers.values()]) callback(); timers.clear(); },
@@ -1023,4 +1023,19 @@ test('a signed-in user goes straight to the measurement, and the offer disappear
   assert.equal(body.classList.contains('locked'),false);assert.equal(body.classList.contains('onboarding'),true);
   await finishCalibration(h);
   assert.equal(body.classList.contains('onboarding'),false);assert.equal(body.classList.contains('no-pace'),false);
+});
+
+test('the zoom buttons step the map, and tapping the place name looks at the destination close up',async()=>{
+  const h=harness();
+  await h.element('zoom-in').emit('click');await h.element('zoom-out').emit('click');await h.element('zoom-out').emit('click');
+  assert.deepEqual(h.zooms,[1,-1,-1]);
+  // Without a destination the name is just text.
+  const before=h.centers.length;await h.element('destination-name').emit('click');assert.equal(h.centers.length,before);
+  h.app.state.position=[37.56,126.97];h.app.setDestination([37.57,126.98],'Destination');
+  await h.element('destination-name').emit('click');
+  assert.deepEqual(h.centers.at(-1),[37.57,126.98]);assert.equal(h.document.body.classList.contains('sheet-open'),false);
+});
+test('the friends screen says plainly when no sharing server is connected',()=>{
+  assert.equal(harness().element('friends-unavailable').classList.contains('hidden'),false);
+  assert.equal(harness({sharingServer:'https://share.example.test'}).element('friends-unavailable').classList.contains('hidden'),true);
 });
