@@ -169,7 +169,7 @@ $('chip-bus').addEventListener('click', () => showView('bus'));
 // The message strip is part of the sheet; tapping it puts it away.
 $('notice').addEventListener('click', () => notice());
 const state = {start:null, position:null, destination:null, route:null, routes:[], selectedRoute:0, lampResults:null, lampBusy:false, lampMessage:'등록 가로등 정보는 별도로 조회해요. 실제 밝기/점등 상태는 알 수 없어요.', tracking:false, watchId:null, watchEpoch:0,
-  routeConsent:false, autoRoute:false,
+  routeConsent:false, searchConsent:false, autoRoute:false,
   speedOrigin:'default', baseSpeed:4.3 / 3.6, mapEnabled:false, pickingStart:false, demo:false, demoProgress:0, demoSpeed:DEFAULT_SPEED,
   busArrival:null, requestEpoch:0, routeBusy:false, stopBusy:false, lastGoodFix:0, trackingStarted:0, gpsIssue:'', wakeLock:null};
 let routeController, searchController, stopController, lampController;
@@ -399,7 +399,11 @@ $('search-form').addEventListener('submit', async event => {
   if (state.demo) exitDemo();
   const coordinates = parseCoordinates(query);
   if (coordinates) { setDestination(coordinates,'좌표로 정한 목적지','직접 입력'); map.setView(coordinates,16); return; }
-  if (!(await askConsent('장소 이름 검색', `입력한 검색어 “${query}”를 ${mapAPI.searchPlaces ? 'Kakao 장소 검색 (dapi.kakao.com)' : 'Nominatim (nominatim.openstreetmap.org)'}에 보내요. 현재 GPS 위치는 보내지 않아요. 검색어에 집 주소 등 개인정보가 포함될 수 있어요.`))) return;
+  // Asked once per visit, like routing: typing a place should lead straight to results.
+  if (!state.searchConsent) {
+    if (!(await askConsent('장소 이름 검색', `입력한 검색어 “${query}”를 ${mapAPI.searchPlaces ? 'Kakao 장소 검색 (dapi.kakao.com)' : 'Nominatim (nominatim.openstreetmap.org)'}에 보내요. 현재 GPS 위치는 보내지 않아요. 검색어에 집 주소 등 개인정보가 포함될 수 있어요. 이번 방문 동안에는 다시 묻지 않아요.`))) return;
+    state.searchConsent = true;
+  }
   searchController?.abort(); searchController = new AbortController();
   const controller = searchController, epoch = state.requestEpoch;
   $('search-button').disabled = true; notice('장소를 찾고 있어요…');
