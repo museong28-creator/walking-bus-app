@@ -50,7 +50,7 @@ export function initMeetupUI({map,L = globalThis.L,askConsent,notice,formatTime,
     $('share-location').disabled = shareBusy || Boolean(client?.startPending || client?.stopping);
     const sharing = Boolean(client?.sharing || client?.startPending);
     $('share-location').classList.toggle('hidden',sharing); $('stop-sharing').classList.toggle('hidden',!sharing);
-    $('sharing-badge').textContent = active ? sharing ? '내 위치 공유 중' : '약속방 연결됨' : '서버 설정 필요';
+    $('sharing-badge').textContent = active ? sharing ? '내 위치 공유 중' : '약속방 연결됨' : $('sharing-server').value.trim() ? '약속 만들 수 있어요' : '서버 설정 필요';
     const host = room && client?.session?.memberId === room.hostMemberId;
     $('close-room').classList.toggle('hidden',!host); $('leave-room').textContent = host ? '나가기 (모두 종료)' : '약속방 나가기';
     $('invite-controls').classList.toggle('hidden',!invitation || !active);
@@ -118,7 +118,12 @@ export function initMeetupUI({map,L = globalThis.L,askConsent,notice,formatTime,
   $('copy-invite').addEventListener('click',async () => {
     if (!client?.session || !invitation) return;
     const url = makeInviteUrl(location.href,client.serverUrl,invitation.roomId,invitation.inviteToken);
-    try { await navigator.clipboard.writeText(url); status('초대 링크를 복사했어요. 신뢰하는 친구에게 직접 보내 주세요. 링크를 받은 사람은 방에 참여할 수 있어요.'); }
+    // On a phone this opens the system share sheet, so the link can go straight to KakaoTalk or Messages.
+    if (typeof navigator.share === 'function') {
+      try { await navigator.share({title:'몇분 걸음 약속 초대',text:`${room?.destination?.name || '약속 장소'}에서 만나요. 링크를 열어 참여해 주세요.`,url}); status('초대 링크를 보냈어요. 링크를 받은 사람은 방에 참여할 수 있어요.'); return; }
+      catch (error) { if (error?.name === 'AbortError') { status('보내기를 취소했어요. 다시 눌러 보낼 수 있어요.'); return; } }
+    }
+    try { await navigator.clipboard.writeText(url); status('초대 링크를 복사했어요. 카카오톡 등에 붙여 넣어 신뢰하는 친구에게 보내 주세요.'); }
     catch { $('invite-output').value = url; $('invite-output').classList.remove('hidden'); status('자동 복사가 되지 않았어요. 표시된 링크를 길게 눌러 직접 복사해 주세요.'); }
   });
   async function beginSharing() {
