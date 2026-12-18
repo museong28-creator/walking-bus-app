@@ -728,25 +728,6 @@ test('declining the routing consent does not count as agreement for the next des
   h.app.setDestination([37.562,126.97],'Second');await flushAsync();
   assert.equal(h.element('consent-dialog').open,true);assert.equal(calls,0);
 });
-test('a destination chosen before the location is known starts GPS and routes once on the first accurate fix',async()=>{
-  let calls=0;const h=harness({getWalkingRoutes:async(start,end)=>{calls++;return [];}});
-  await h.element('onboarding-skip').emit('click');h.app.state.routeConsent=true;
-  h.app.setDestination([0.001,0],'Destination');
-  assert.equal(h.app.state.tracking,true);assert.equal(h.watches.length,1);assert.equal(calls,0);
-  h.position({latitude:0,longitude:0});await flushAsync();
-  assert.equal(calls,1);
-  // No route came back. Walking on must not send the position to the routing server again.
-  h.advance(2000);h.position({latitude:0.00002,longitude:0});await flushAsync();
-  h.advance(2000);h.position({latitude:0.00004,longitude:0});await flushAsync();
-  assert.equal(calls,1);
-});
-test('clearing the destination cancels the pending automatic route',async()=>{
-  let calls=0;const h=harness({getWalkingRoutes:async()=>{calls++;return [];}});
-  await h.element('onboarding-skip').emit('click');h.app.state.routeConsent=true;
-  h.app.setDestination([0.001,0],'Destination');await h.element('clear-destination').emit('click');
-  h.position({latitude:0,longitude:0});await flushAsync();
-  assert.equal(calls,0);
-});
 test('a tab opens its sheet and tapping it again or the map closes it',async()=>{
   const h=harness();await h.element('onboarding-skip').emit('click');const body=h.document.body;
   await h.element('view-bus').emit('click');assert.equal(body.classList.contains('sheet-open'),true);
@@ -1069,25 +1050,7 @@ test('picking the start point first asks for the destination next',async()=>{
   const h=harness();await h.element('set-start').emit('click');h.mapClick(37.56,126.97);
   assert.match(h.element('notice').textContent,/목적지를 눌러/);assert.equal(h.app.state.destination,null);
 });
-test('an inaccurate location while waiting to route says to pick the start point by hand',async()=>{
-  const h=harness();h.app.state.routeConsent=true;
-  h.mapClick(37.561,126.97);assert.equal(h.app.state.tracking,true);
-  h.position({accuracy:111,latitude:37.56,longitude:126.97});
-  assert.equal(h.app.state.position,null);assert.match(h.element('notice').textContent,/출발지 지정/);assert.match(h.element('notice').textContent,/111m/);
-});
 
-test('after GPS fails, a start point picked by hand still gives a route and a walking time',async()=>{
-  for (const failGps of [h=>h.watches[0].failure({code:1}), h=>{h.position({accuracy:111,latitude:37.56,longitude:126.97});h.advance(26000);h.tick();}]) {
-    const h=harness({getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});h.app.state.routeConsent=true;
-    // Choosing a destination starts GPS, which then fails (permission denied, or no accurate fix as on a computer).
-    h.mapClick(37.561,126.97);failGps(h);
-    assert.equal(h.app.state.tracking,false);assert.notEqual(h.app.state.gpsIssue,'');assert.equal(h.element('eta-minutes').textContent,'--');
-    await h.element('set-start').emit('click');h.mapClick(37.56,126.97);await flushAsync();
-    assert.equal(h.app.state.gpsIssue,'');assert.notEqual(h.app.state.route,null);
-    assert.notEqual(h.app.estimate(h.now).seconds,null);assert.notEqual(h.element('eta-minutes').textContent,'--');
-    assert.equal(h.element('gps-recovery').classList.contains('hidden'),true);
-  }
-});
 
 test('the login card says why it appeared and prepares the login as it opens',async()=>{
   const h=harness({signedOut:true});
@@ -1098,16 +1061,79 @@ test('the login card says why it appeared and prepares the login as it opens',as
   const signedIn=harness();await signedIn.element('measure-cta').emit('click');
   assert.equal(signedIn.prepared,0);assert.equal(signedIn.document.body.classList.contains('locked'),false);
 });
-test('no accurate position while waiting to route gives one message that says to pick the start point',async()=>{
-  const h=harness();h.app.state.routeConsent=true;
-  h.mapClick(37.561,126.97);h.position({accuracy:120,latitude:37.56,longitude:126.97});
-  h.advance(26000);h.tick();
-  assert.equal(h.app.state.tracking,false);
-  assert.match(h.element('gps-problem').textContent,/출발지 지정/);assert.equal(h.element('gps-recovery').classList.contains('hidden'),false);
-  // The same sentence is not repeated as a notice.
-  assert.equal(h.element('notice').textContent,'');
-});
 test('the map opens on the campus, not on Seoul',()=>{
   const h=harness();
   assert.deepEqual([...h.centers[0]],[...PILOT_STOP.point]);assert.match(h.element('map-caption').textContent,/대구대/);
+});
+
+const fixAt=(h,accuracy=20,latitude=37.56,longitude=126.97)=>({timestamp:h.now,coords:{latitude,longitude,accuracy,speed:null}});
+test('a destination chosen before the start is known looks the position up once, without a walking session',async()=>{
+  let calls=0;const h=harness({getWalkingRoutes:async(start,end)=>{calls++;return [{points:[start,end],distance:300,snapDistance:0}];}});
+  h.app.state.routeConsent=true;
+  h.mapClick(37.561,126.97);
+  assert.equal(h.locations.length,1);assert.equal(h.watches.length,0);assert.equal(h.app.state.tracking,false);
+  assert.doesNotMatch(h.element('gps-button').innerHTML,/멈추기/);
+  // A rough fix (65 m) is good enough to start a route from.
+  h.locations[0].success(fixAt(h,65));await flushAsync();
+  assert.deepEqual([...h.app.state.position],[37.56,126.97]);assert.equal(calls,1);assert.equal(h.app.state.tracking,false);
+  assert.notEqual(h.element('eta-minutes').textContent,'--');assert.match(h.element('eta-arrival').textContent,/설정 속도 기준/);
+});
+test('a late position for a destination that was cleared, or after a start was picked, is ignored',async()=>{
+  let calls=0;const h=harness({getWalkingRoutes:async(start,end)=>{calls++;return [{points:[start,end],distance:300,snapDistance:0}];}});
+  h.app.state.routeConsent=true;
+  h.mapClick(37.561,126.97);await h.element('clear-destination').emit('click');
+  h.locations[0].success(fixAt(h));await flushAsync();
+  assert.equal(calls,0);assert.equal(h.app.state.position,null);
+  h.mapClick(37.561,126.97);await h.element('set-start').emit('click');h.mapClick(37.5605,126.97);await flushAsync();
+  assert.equal(calls,1);
+  h.locations[1].success(fixAt(h));await flushAsync();
+  assert.equal(calls,1);assert.deepEqual([...h.app.state.position],[37.5605,126.97]);
+});
+test('a poor, refused, failed or slow position lookup all say to pick the start point by hand',async()=>{
+  const cases=[[h=>h.locations[0].success(fixAt(h,120)),/오차 약 120m/],[h=>h.locations[0].failure({code:1}),/위치 권한이 꺼져/],
+    [h=>h.locations[0].failure({code:2}),/확인하지 못했어요/],[h=>h.timeout(),/너무 오래/]];
+  for(const [fail,expected] of cases){
+    const h=harness({getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});h.app.state.routeConsent=true;
+    h.mapClick(37.561,126.97);fail(h);
+    assert.equal(h.app.state.position,null);assert.equal(h.app.state.tracking,false);assert.equal(h.app.state.gpsIssue,'');
+    assert.match(h.element('notice').textContent,expected);assert.match(h.element('notice').textContent,/출발지 지정/);
+    // Following the advice works.
+    await h.element('set-start').emit('click');h.mapClick(37.56,126.97);await flushAsync();
+    assert.notEqual(h.app.state.route,null);assert.notEqual(h.element('eta-minutes').textContent,'--');
+  }
+});
+test('after a walking session lost GPS, a start point picked by hand still gives a route and a walking time',async()=>{
+  const h=harness({getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});h.app.state.routeConsent=true;
+  h.app.startTracking();h.watches[0].failure({code:1});
+  assert.equal(h.app.state.tracking,false);assert.notEqual(h.app.state.gpsIssue,'');
+  h.mapClick(37.561,126.97);
+  await h.element('set-start').emit('click');h.mapClick(37.56,126.97);await flushAsync();
+  assert.equal(h.app.state.gpsIssue,'');assert.notEqual(h.app.estimate(h.now).seconds,null);
+  assert.notEqual(h.element('eta-minutes').textContent,'--');assert.equal(h.element('gps-recovery').classList.contains('hidden'),true);
+});
+test('while walking with no accurate position and a destination waiting, one message says to pick the start point',async()=>{
+  const h=harness();h.app.state.routeConsent=true;
+  h.app.startTracking();h.mapClick(37.561,126.97);
+  assert.equal(h.locations.length,0,'the running session is used instead of a second lookup');
+  h.position({accuracy:120,latitude:37.56,longitude:126.97});
+  assert.match(h.element('notice').textContent,/출발지 지정/);
+  h.advance(26000);h.tick();
+  assert.equal(h.app.state.tracking,false);
+  assert.match(h.element('gps-problem').textContent,/출발지 지정/);assert.equal(h.element('gps-recovery').classList.contains('hidden'),false);
+  assert.equal(h.element('notice').textContent,'');
+});
+test('routing and search agreements are remembered on this device, and only as a yes',async()=>{
+  const storage=new Map();
+  const first=harness({storage,getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});
+  first.app.state.position=[37.56,126.97];first.app.setDestination([37.561,126.97],'First');
+  assert.equal(first.element('consent-dialog').open,true);
+  await first.element('consent-allow').emit('click');await flushAsync();
+  assert.deepEqual(JSON.parse(storage.get('walking-consents-v1')),{route:true});
+  // A later visit on the same device routes without asking again. Search is still asked.
+  const later=harness({storage,getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}],searchPlaces:async()=>[]});
+  later.app.state.position=[37.56,126.97];later.app.setDestination([37.561,126.97],'Again');await flushAsync();
+  assert.equal(later.element('consent-dialog').open,false);assert.notEqual(later.app.state.route,null);
+  later.element('search-input').value='대구대';const pending=later.element('search-form').emit('submit');await flushAsync();
+  assert.equal(later.element('consent-dialog').open,true);await later.element('consent-cancel').emit('click');await pending;
+  assert.deepEqual(JSON.parse(storage.get('walking-consents-v1')),{route:true});
 });

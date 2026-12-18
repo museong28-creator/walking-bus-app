@@ -243,14 +243,10 @@
           <div id="deadline-result" class="plan-result hidden" role="status"><strong id="deadline-headline"></strong><p id="deadline-detail"></p><small id="deadline-pace"></small></div>
         </div>
         <div class="actions">
-          <button class="primary more-button" id="more-meet">친구와 약속 만들기 · 여유 설정</button>
+          <button class="primary more-button" id="more-meet">친구 추가 · 약속 만들기</button>
         </div>
         <div class="more" id="detail-meet">
-          <div class="more-head"><strong>약속 자세히</strong><button class="board-button" id="more-close-meet">닫기</button></div>
-          <h3>도착 여유와 속도 <span class="tag tag-outline">안전이 먼저</span></h3>
-          <div class="split-fields"><div><label for="arrival-buffer">도착 여유</label><select id="arrival-buffer"><option value="60">1분</option><option value="120" selected>2분</option><option value="300">5분</option><option value="600">10분</option></select></div><div><label for="comfort-speed">내 편한 속도 상한</label><select id="comfort-speed"><option value="2.5">2.5 km/h</option><option value="3.5">3.5 km/h</option><option value="4.3" selected>4.3 km/h</option><option value="5">5.0 km/h</option><option value="6">6.0 km/h</option></select></div></div>
-          <div class="link-row"><button type="button" id="clear-deadline" class="text-button">약속 시간 해제</button></div>
-          <p class="microcopy">설정 속도는 안전을 보장하지 않아요. 빠듯하면 시간을 조정하거나 다음 버스를 확인하세요. 뛰거나 무리하게 속도를 높이지 마세요.</p>
+          <div class="more-head"><strong>친구와 약속</strong><button class="board-button" id="more-close-meet">닫기</button></div>
           <section class="friends-section" id="friends-tools" aria-label="친구와 약속">
           <h3>친구와 함께 <span class="tag tag-outline" id="sharing-badge">위치 공유 준비 중</span></h3>
           <div class="friend-card" id="friend-ids">
@@ -296,6 +292,12 @@
         </div>
           <p class="microcopy">친구가 직접 동의한 실제 위치만 지도에 표시해요. 화면을 잠그거나 다른 앱으로 가면 내 공유를 멈춰요. 마지막 위치만 잠시 보관하고 이동 경로는 기록하지 않아요.</p>
         </section>
+          <section class="buffer-section" aria-label="도착 여유 설정">
+          <h3>도착 여유와 속도 <span class="tag tag-outline">안전이 먼저</span></h3>
+          <div class="split-fields"><div><label for="arrival-buffer">도착 여유</label><select id="arrival-buffer"><option value="60">1분</option><option value="120" selected>2분</option><option value="300">5분</option><option value="600">10분</option></select></div><div><label for="comfort-speed">내 편한 속도 상한</label><select id="comfort-speed"><option value="2.5">2.5 km/h</option><option value="3.5">3.5 km/h</option><option value="4.3" selected>4.3 km/h</option><option value="5">5.0 km/h</option><option value="6">6.0 km/h</option></select></div></div>
+          <div class="link-row"><button type="button" id="clear-deadline" class="text-button">약속 시간 해제</button></div>
+          <p class="microcopy">설정 속도는 안전을 보장하지 않아요. 빠듯하면 시간을 조정하거나 다음 버스를 확인하세요. 뛰거나 무리하게 속도를 높이지 마세요.</p>
+          </section>
         </div>
       </section>
       </div>

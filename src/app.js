@@ -197,8 +197,15 @@ $('sheet-board').addEventListener('click', event => {
 $('sheet-grip').addEventListener('click', () => setLevel((sheetLevel + 1) % 3));
 // The message strip is part of the sheet; tapping it puts it away.
 $('notice').addEventListener('click', () => notice());
+// Agreements to send coordinates or search words to the routing and search services. Asked once
+// on this device; only the yes is stored, never what was searched or routed.
+const CONSENT_KEY = 'walking-consents-v1';
+function readConsent(kind) { try { return JSON.parse(window.localStorage.getItem(CONSENT_KEY))?.[kind] === true; } catch { return false; } }
+function saveConsent(kind) {
+  try { const all = JSON.parse(window.localStorage.getItem(CONSENT_KEY)) || {}; all[kind] = true; window.localStorage.setItem(CONSENT_KEY, JSON.stringify(all)); } catch {}
+}
 const state = {start:null, position:null, destination:null, route:null, routes:[], selectedRoute:0, lampResults:null, lampBusy:false, lampMessage:'등록 가로등 정보는 별도로 조회해요. 실제 밝기/점등 상태는 알 수 없어요.', tracking:false, watchId:null, watchEpoch:0,
-  routeConsent:false, searchConsent:false, autoRoute:false,
+  routeConsent:readConsent('route'), searchConsent:readConsent('search'), autoRoute:false,
   speedOrigin:'default', baseSpeed:4.3 / 3.6, mapEnabled:false, pickingStart:false, demo:false, demoProgress:0, demoSpeed:DEFAULT_SPEED,
   busArrival:null, requestEpoch:0, routeBusy:false, stopBusy:false, lastGoodFix:0, trackingStarted:0, gpsIssue:'', wakeLock:null};
 let routeController, searchController, stopController, lampController;
@@ -385,13 +392,14 @@ function setDestination(point, name, source = '지도에서 선택한 지점') {
   raiseSheet(); revealPoint();
   if (state.position) void findRoute();
   // No start yet: locate the user and route as soon as the first accurate fix arrives.
-  else { state.autoRoute = true; if (!state.tracking) startTracking(); }
+  else if (state.tracking) state.autoRoute = true;
+  else locateForRoute();
 }
 $('clear-destination').addEventListener('click', () => {
   revealTarget = null;
   meetingUI?.destinationChanged(null);
   if (state.demo) exitDemo();
-  clearRequests(); setPickingStart(false); state.destination = null; state.route = null; state.busArrival = null; state.autoRoute = false;
+  clearRequests(); setPickingStart(false); state.destination = null; state.route = null; state.busArrival = null; state.autoRoute = false; routeLocateEpoch++;
   $('destination-name').textContent = '지도에서 목적지를 선택해 주세요';
   $('destination-detail').textContent = '장소 검색이나 좌표 입력도 가능해요';
   $('clear-destination').classList.add('hidden'); $('map-tip').textContent = '지도를 눌러 목적지를 정하세요';
@@ -404,6 +412,7 @@ map.on('click', event => {
     stopTracking(); clearRequests(); tracker.reset();
     // A start point chosen by hand replaces GPS: an earlier GPS failure must not keep blocking the walking time.
     state.gpsIssue = '';
+    routeLocateEpoch++;
     state.start = point; state.position = point; state.route = null; state.autoRoute = false; setPickingStart(false);
     $('set-start').textContent = '출발지 지정';
     draw(); render();
@@ -441,8 +450,8 @@ $('search-form').addEventListener('submit', async event => {
   if (coordinates) { setDestination(coordinates,'좌표로 정한 목적지','직접 입력'); map.setView(coordinates,16); return; }
   // Asked once per visit, like routing: typing a place should lead straight to results.
   if (!state.searchConsent) {
-    if (!(await askConsent('장소 이름 검색', `입력한 검색어 “${query}”를 ${mapAPI.searchPlaces ? 'Kakao 장소 검색 (dapi.kakao.com)' : 'Nominatim (nominatim.openstreetmap.org)'}에 보내요. 현재 GPS 위치는 보내지 않아요. 검색어에 집 주소 등 개인정보가 포함될 수 있어요. 이번 방문 동안에는 다시 묻지 않아요.`))) return;
-    state.searchConsent = true;
+    if (!(await askConsent('장소 이름 검색', `입력한 검색어 “${query}”를 ${mapAPI.searchPlaces ? 'Kakao 장소 검색 (dapi.kakao.com)' : 'Nominatim (nominatim.openstreetmap.org)'}에 보내요. 현재 GPS 위치는 보내지 않아요. 검색어에 집 주소 등 개인정보가 포함될 수 있어요. 이 기기에서는 다시 묻지 않아요.`))) return;
+    state.searchConsent = true; saveConsent('search');
   }
   searchController?.abort(); searchController = new AbortController();
   const controller = searchController, epoch = state.requestEpoch;
@@ -581,6 +590,31 @@ function finishLocate(message = '') {
   locationStatus(message);
 }
 function cancelLocate() { locateEpoch++; finishLocate(); }
+// A destination was chosen before the start is known. Ask for the position once: no walking session,
+// no screen lock, no "stop measuring" button. A rough fix is good enough to start a route from; a
+// poor one, a refusal or a timeout all end in the same advice, which is to pick the start by hand.
+const ROUTE_START_ACCURACY = 100;
+const PICK_START_HINT = '위의 "출발지 지정"을 누른 뒤 지도에서 출발지를 직접 골라 주세요.';
+let routeLocateEpoch = 0;
+function locateForRoute() {
+  const epoch = ++routeLocateEpoch, waiting = () => epoch === routeLocateEpoch && state.destination && !state.position && !state.tracking;
+  if (!window.isSecureContext || !navigator.geolocation) { notice(`이 브라우저에서는 현재 위치를 확인할 수 없어요. ${PICK_START_HINT}`); return; }
+  $('map-tip').textContent = '현재 위치를 확인하고 있어요';
+  const give = message => { if (waiting()) { routeLocateEpoch++; notice(`${message} ${PICK_START_HINT}`); render(); } };
+  const timer = setTimeout(() => give('현재 위치를 확인하는 데 시간이 너무 오래 걸려요.'), 12000);
+  try {
+    navigator.geolocation.getCurrentPosition(position => {
+      clearTimeout(timer);
+      if (!waiting()) return;
+      const c = position.coords, point = [c.latitude,c.longitude];
+      if (!point.every(Number.isFinite) || Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180 || !Number.isFinite(c.accuracy) || c.accuracy < 0) { give('현재 위치를 확인하지 못했어요.'); return; }
+      if (c.accuracy > ROUTE_START_ACCURACY) { give(`현재 위치가 정확하지 않아요(오차 약 ${Math.round(c.accuracy)}m).`); return; }
+      routeLocateEpoch++;
+      state.position = point; state.start = point; state.gpsIssue = '';
+      draw(); render(); void findRoute();
+    }, error => { clearTimeout(timer); give(error?.code === 1 ? '위치 권한이 꺼져 있어요.' : '현재 위치를 확인하지 못했어요.'); }, {enableHighAccuracy:true,maximumAge:5000,timeout:10000});
+  } catch { clearTimeout(timer); give('현재 위치를 확인하지 못했어요.'); }
+}
 $('locate-me').addEventListener('click', async () => {
   if (locating) return;
   if (state.demo) exitDemo();
@@ -650,7 +684,7 @@ async function findRoute() {
   // Asked once per visit. After that a new destination shows its walking time immediately.
   if (!state.routeConsent) {
     if (!(await askConsent('실제 도보 경로 찾기', '선택한 출발지와 목적지의 정확한 좌표를 FOSSGIS 도보 경로 서버 (routing.openstreetmap.de)에 보내요. 현재 위치를 출발지로 쓰면 현재 위치 좌표가 전송돼요. 이동 중에는 경로 서버로 자동 전송하지 않아요.'))) return;
-    state.routeConsent = true;
+    state.routeConsent = true; saveConsent('route');
   }
   if (epoch !== state.requestEpoch) return;
   lampController?.abort(); state.lampResults = null; state.lampBusy = false; state.lampMessage = '등록 가로등 정보는 별도로 조회해요. 실제 밝기/점등 상태는 알 수 없어요.';
