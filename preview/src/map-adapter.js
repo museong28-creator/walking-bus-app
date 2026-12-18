@@ -70,6 +70,8 @@ export function createMapAPI({key = '', leaflet, document = globalThis.document,
       }
     }
     setView(point,zoom) {this.point=point;this.zoom=zoom;this.bounds=null;if(this.instance){this.instance.setLevel(level(zoom));this.instance.setCenter(latLng(this.k,point));}return this;}
+    // steps > 0 zooms in. Kakao levels run the other way (smaller is closer) and stop at 1..14.
+    zoomBy(steps) {this.zoom=Math.max(5,Math.min(19,(this.zoom??15)+steps));this.bounds=null;if(this.instance){this.instance.setLevel(Math.max(1,Math.min(14,this.instance.getLevel()-steps)));const c=this.instance.getCenter();this.point=[c.getLat(),c.getLng()];}return this;}
     invalidateSize() { if(this.instance){this.instance.relayout();this.instance.setCenter(latLng(this.k,this.point));}return this; }
     on(type,callback) {this.events.set(type,callback);return this;}
     // Leaflet-named pixel helpers: where a point is inside the map element, and a pan by pixels

@@ -110,6 +110,14 @@ function requireLogin(action) {
   if (accountSession.user) { action(); return; }
   afterLogin = action; setMore(false); document.body?.classList.add('locked');
 }
+function zoomMap(steps) { if (map.zoomBy) map.zoomBy(steps); else if (steps > 0) map.zoomIn?.(); else map.zoomOut?.(); }
+$('zoom-in').addEventListener('click', () => zoomMap(1));
+$('zoom-out').addEventListener('click', () => zoomMap(-1));
+// Tapping the place name brings the destination itself into view, close up.
+$('destination-name').addEventListener('click', event => {
+  if (!state.destination) return;
+  event?.stopPropagation?.(); setSheet(false); map.setView(state.destination.point,17);
+});
 $('login-cancel').addEventListener('click', () => { afterLogin = null; document.body?.classList.remove('locked'); refreshMaps(); });
 $('recalibrate-button').addEventListener('click', () => requireLogin(startMeasuring));
 $('measure-cta').addEventListener('click', () => requireLogin(startMeasuring));
@@ -251,13 +259,14 @@ function marker(point, kind, label) {
 }
 function draw() {
   pathLayer.clearLayers(); markerLayer.clearLayers();
-  for (const candidate of state.routes) if (candidate !== state.route) mapAPI.polyline(candidate.points,{color:'#8390a0',weight:4,opacity:.65,lineCap:'round'}).addTo(pathLayer);
   if (state.route) {
     // A dark casing under a bright core keeps the chosen route readable on any map background.
-    mapAPI.polyline(state.route.points,{color:'#2B1470',weight:10,opacity:.95,lineCap:'round'}).addTo(pathLayer);
-    mapAPI.polyline(state.route.points,{color:'#8B63FF',weight:5,opacity:1,lineCap:'round'}).addTo(pathLayer);
+    // Only the chosen route is drawn: a thin white edge under one solid line. Other candidates
+    // stay in the comparison list instead of crossing the map.
+    mapAPI.polyline(state.route.points,{color:'#FFFFFF',weight:9,opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(pathLayer);
+    mapAPI.polyline(state.route.points,{color:'#6B3FE4',weight:5,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(pathLayer);
   }
-  else if (state.position && state.destination) mapAPI.polyline([state.position,state.destination.point],{color:'#6B3FE4',weight:4,dashArray:'6 9',opacity:.75}).addTo(pathLayer);
+  else if (state.position && state.destination) mapAPI.polyline([state.position,state.destination.point],{color:'#6B3FE4',weight:3,dashArray:'2 8',opacity:.55,lineCap:'round'}).addTo(pathLayer);
   if (state.position) marker(state.position,'current',state.demo ? '가상 현재 위치' : state.tracking ? '현재 위치' : '설정한 출발지').addTo(markerLayer);
   if (state.destination) marker(state.destination.point,'destination',state.destination.name).addTo(markerLayer);
 }
@@ -896,6 +905,8 @@ render();
 
 // With a sharing server configured for this deployment, friends never see or type its address.
 if (SHARING_SERVER_ORIGIN) { $('sharing-server').value = SHARING_SERVER_ORIGIN; $('sharing-server-settings').classList.add('hidden'); }
+// Without one, the screen says so plainly instead of leaving people to wonder why nothing happens.
+$('friends-unavailable').classList.toggle('hidden', Boolean(SHARING_SERVER_ORIGIN));
 meetingUI = initMeetupUI({map,L:mapAPI,askConsent,notice,formatTime,
   getContext:() => ({...state,estimate:estimate(Date.now()),fix:tracker.lastFix}),
   requestGps:startTracking,
