@@ -391,6 +391,8 @@ map.on('click', event => {
   const point = [event.latlng.lat,event.latlng.lng];
   if (state.pickingStart) {
     stopTracking(); clearRequests(); tracker.reset();
+    // A start point chosen by hand replaces GPS: an earlier GPS failure must not keep blocking the walking time.
+    state.gpsIssue = '';
     state.start = point; state.position = point; state.route = null; state.autoRoute = false; setPickingStart(false);
     $('set-start').textContent = '출발지 지정';
     draw(); render();

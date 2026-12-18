@@ -1074,3 +1074,16 @@ test('an inaccurate location while waiting to route says to pick the start point
   h.position({accuracy:111,latitude:37.56,longitude:126.97});
   assert.equal(h.app.state.position,null);assert.match(h.element('notice').textContent,/출발지 지정/);assert.match(h.element('notice').textContent,/111m/);
 });
+
+test('after GPS fails, a start point picked by hand still gives a route and a walking time',async()=>{
+  for (const failGps of [h=>h.watches[0].failure({code:1}), h=>{h.position({accuracy:111,latitude:37.56,longitude:126.97});h.advance(26000);h.tick();}]) {
+    const h=harness({getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});h.app.state.routeConsent=true;
+    // Choosing a destination starts GPS, which then fails (permission denied, or no accurate fix as on a computer).
+    h.mapClick(37.561,126.97);failGps(h);
+    assert.equal(h.app.state.tracking,false);assert.notEqual(h.app.state.gpsIssue,'');assert.equal(h.element('eta-minutes').textContent,'--');
+    await h.element('set-start').emit('click');h.mapClick(37.56,126.97);await flushAsync();
+    assert.equal(h.app.state.gpsIssue,'');assert.notEqual(h.app.state.route,null);
+    assert.notEqual(h.app.estimate(h.now).seconds,null);assert.notEqual(h.element('eta-minutes').textContent,'--');
+    assert.equal(h.element('gps-recovery').classList.contains('hidden'),true);
+  }
+});
