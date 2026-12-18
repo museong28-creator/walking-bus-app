@@ -11,13 +11,15 @@ async function loadFirebase(){
   await auth.authStateReady();
   const provider=new authSDK.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
   return {signIn:()=>authSDK.signInWithPopup(auth,provider),signOut:()=>authSDK.signOut(auth),
-    watch:callback=>authSDK.onAuthStateChanged(auth,callback),getToken:()=>auth.currentUser?.getIdToken(),user:()=>auth.currentUser};
+    watch:callback=>authSDK.onAuthStateChanged(auth,callback),getToken:()=>auth.currentUser?.getIdToken(),user:()=>auth.currentUser,app};
 }
 export function createAccountSession({loadSDK=loadFirebase}={}){
   let sdk=null,pending=null,user=null;const listeners=new Set();
   const notify=value=>{user=value;for(const fn of listeners)fn(user);};
   return {
     get user(){return user;},get ready(){return sdk!==null;},
+    // The Firebase app, for features that store data under the signed-in account (friends).
+    get app(){return sdk?.app??null;},
     subscribe(fn){listeners.add(fn);fn(user);return ()=>listeners.delete(fn);},
     prepare(){
       if(sdk)return Promise.resolve();

@@ -1,6 +1,7 @@
 import {nextManeuver} from './navigation.js';
 import {initAccountUI} from './account-ui.js';
 import {initLoginGate} from './login-gate.js';
+import {initFriendsUI} from './friends-ui.js';
 import {initBusPilot, PILOT_STOP} from './bus-pilot.js';
 import {DEFAULT_SPEED, SpeedTracker, robustPace, distance, pathDistance, projectOnRoute, etaSeconds, catchStatus, parseCoordinates} from './core.js';
 import {SERVICES, getWalkingRoute, getWalkingRoutes, getRouteLamps, searchPlaces, getNearbyStops} from './services.js';
@@ -390,10 +391,12 @@ map.on('click', event => {
   const point = [event.latlng.lat,event.latlng.lng];
   if (state.pickingStart) {
     stopTracking(); clearRequests(); tracker.reset();
-    state.start = point; state.position = point; state.route = null; setPickingStart(false);
-    $('set-start').textContent = '출발지 지정'; $('map-tip').textContent = '이제 지도에서 목적지를 선택해 주세요';
-    notice('출발지를 직접 정했어요. 실제 걷기 속도를 쓰려면 위치 측정을 시작해 주세요.');
+    state.start = point; state.position = point; state.route = null; state.autoRoute = false; setPickingStart(false);
+    $('set-start').textContent = '출발지 지정';
     draw(); render();
+    // With a destination already chosen there is nothing left to ask: work out the route now.
+    if (state.destination) { $('map-tip').textContent = '출발지를 정했어요. 도보 경로를 찾아요'; notice(); void findRoute(); }
+    else { $('map-tip').textContent = '이제 지도에서 목적지를 선택해 주세요'; notice('출발지를 정했어요. 이제 지도에서 목적지를 눌러 주세요.'); }
   } else setDestination(point,'지도에서 선택한 목적지');
 });
 $('set-start').addEventListener('click', () => {
@@ -513,7 +516,11 @@ function startTracking() {
           map.setView([coords.latitude,coords.longitude],14); $('map-gate').classList.add('hidden');
           $('map-caption').textContent = `대략적인 위치 / 오차 약 ${Math.round(coords.accuracy)}m / 속도 측정 보류`;
         }
-        notice(`GPS 정확도가 낮거나 위치가 튀었어요. 탁 트인 곳에서 잠시 기다려 주세요. (오차 약 ${Math.round(coords.accuracy)}m)`); render(); return; }
+        // Waiting for a location only to start a route (typical on a computer or indoors):
+        // say what to do instead of leaving the destination without a route.
+        if (state.autoRoute && !calibration.active) notice(`현재 위치가 정확하지 않아요(오차 약 ${Math.round(coords.accuracy)}m). 위의 "출발지 지정"을 누른 뒤 지도에서 출발지를 직접 골라 주세요.`);
+        else notice(`GPS 정확도가 낮거나 위치가 튀었어요. 탁 트인 곳에서 잠시 기다려 주세요. (오차 약 ${Math.round(coords.accuracy)}m)`);
+        render(); return; }
       state.position = [coords.latitude,coords.longitude]; state.lastGoodFix = position.timestamp; state.gpsIssue = '';
       // One automatic request for a destination chosen before the location was known. Never repeated while walking.
       if (state.autoRoute) { state.autoRoute = false; if (state.destination && !state.route) void findRoute(); }
@@ -921,6 +928,8 @@ initLoginGate({session:accountSession,
   onSignedIn:() => { const action = afterLogin; afterLogin = null; action?.(); render(); },
   onSignedOut:() => { if (state.tracking) stopTracking(); meetingUI?.pauseSharing('로그아웃해서 위치 공유를 중지했어요.'); setMore(false); render(); }
 });
+
+initFriendsUI({session:accountSession,requireLogin});
 
 // An opened invitation belongs to the meeting view.
 if (window.location?.hash?.includes('meeting=1')) showView('meet');
