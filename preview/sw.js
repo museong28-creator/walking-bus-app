@@ -1,5 +1,5 @@
 const PREFIX = `walking-pace:${self.registration.scope}:`;
-const CACHE = PREFIX + "v38";
+const CACHE = PREFIX + "v39";
 // One URL per file and no ?v= query strings, here or in any import. Two different URLs for the
 // same module are loaded as two separate module instances with separate state.
 // tests/modules.test.mjs fails when a source file is missing from this list.
