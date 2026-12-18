@@ -96,7 +96,7 @@ function harness(options = {}) {
     getRouteLamps: options.getRouteLamps || (async () => {throw new Error('Unexpected network request');}),
     searchPlaces: options.searchPlaces || (async () => {throw new Error('Unexpected network request');}),
     getNearbyStops: options.getNearbyStops || (async () => {throw new Error('Unexpected network request');}),
-    initAccountUI: () => (options.signedOut ? {user:null} : {user:{uid:'test-user'}}), initLoginGate: hooks => { loginHooks = hooks; }, initBusPilot: () => ({render(){}}),
+    initAccountUI: () => (options.signedOut ? {user:null} : {user:{uid:'test-user'}}), initLoginGate: hooks => { loginHooks = hooks; }, initFriendsUI: () => ({reload() {}}), initBusPilot: () => ({render(){}}),
     createSheet: hooks => { let level = 0; sheetHooks = hooks; return {get level() { return level; },get height() { return (options.sheetHeights || [0,0,0])[level]; },peek:0,get dragging() { return Boolean(options.dragging?.()); },setLevel(next) { level = next; hooks.onLayout?.(); },layout() { hooks.onLayout?.(); },reveal() {}}; },
     initMeetupUI: () => ({refresh() {},pauseSharing() {},destinationChanged() {},useBusTime(timestamp) {busTargets.push(timestamp);}}),
   });
@@ -1054,4 +1054,23 @@ test('the measurement takes one minute of walking and the dial counts the remain
   for(let i=7;i<14;i++){h.advance(5000);h.position({speed:1.2,latitude:i*.000055});}
   assert.equal(h.element('onboarding-finish').disabled,false);
   assert.equal(h.element('onboarding-countdown').textContent,'완료');
+});
+
+test('picking the start point by hand routes at once when a destination is already chosen',async()=>{
+  let calls=0;const h=harness({getWalkingRoutes:async(start,end)=>{calls++;return [{points:[start,end],distance:300,snapDistance:0}];}});
+  h.app.state.routeConsent=true;
+  h.mapClick(37.561,126.97);assert.equal(h.app.state.destination.name,'지도에서 선택한 목적지');assert.equal(calls,0);
+  await h.element('set-start').emit('click');h.mapClick(37.56,126.97);await flushAsync();
+  assert.deepEqual([...h.app.state.position],[37.56,126.97]);assert.equal(h.app.state.tracking,false);
+  assert.equal(calls,1);assert.notEqual(h.app.state.route,null);assert.notEqual(h.element('eta-minutes').textContent,'--');
+});
+test('picking the start point first asks for the destination next',async()=>{
+  const h=harness();await h.element('set-start').emit('click');h.mapClick(37.56,126.97);
+  assert.match(h.element('notice').textContent,/목적지를 눌러/);assert.equal(h.app.state.destination,null);
+});
+test('an inaccurate location while waiting to route says to pick the start point by hand',async()=>{
+  const h=harness();h.app.state.routeConsent=true;
+  h.mapClick(37.561,126.97);assert.equal(h.app.state.tracking,true);
+  h.position({accuracy:111,latitude:37.56,longitude:126.97});
+  assert.equal(h.app.state.position,null);assert.match(h.element('notice').textContent,/출발지 지정/);assert.match(h.element('notice').textContent,/111m/);
 });

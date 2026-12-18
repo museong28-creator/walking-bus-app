@@ -253,6 +253,19 @@
           <p class="microcopy">설정 속도는 안전을 보장하지 않아요. 빠듯하면 시간을 조정하거나 다음 버스를 확인하세요. 뛰거나 무리하게 속도를 높이지 마세요.</p>
           <section class="friends-section" id="friends-tools" aria-label="친구와 약속">
           <h3>친구와 함께 <span class="tag tag-outline" id="sharing-badge">서버 설정 필요</span></h3>
+          <div class="friend-card" id="friend-ids">
+            <strong>아이디로 친구 추가</strong>
+            <button id="friends-login" class="primary wide" type="button">로그인하고 친구 추가하기</button>
+            <button id="nickname-open" class="primary wide hidden" type="button">내 닉네임 정하기</button>
+            <p id="my-id-line" class="my-id hidden"><span>내 아이디</span><b id="my-nickname"></b><button id="copy-nickname" class="link-button" type="button">복사</button></p>
+            <form id="friend-add-form" class="stack-form hidden">
+              <label for="friend-id-input">친구 아이디</label>
+              <div class="inline-field"><input id="friend-id-input" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="친구의 닉네임"><button id="friend-add-button" class="primary" type="submit">추가</button></div>
+            </form>
+            <p id="friend-add-status" class="microcopy" role="status" aria-live="polite"></p>
+            <ul id="friend-id-list" class="friends-list id-list" aria-label="내 친구 목록"></ul>
+            <p id="friend-id-empty" class="microcopy hidden">아직 추가한 친구가 없어요. 친구의 아이디를 물어봐서 추가해 보세요.</p>
+          </div>
           <div id="room-setup">
             <p id="friends-unavailable" class="note-box">친구와 위치를 주고받는 서버가 아직 연결되지 않았어요. 연결되면 아래에서 바로 약속을 만들 수 있어요.</p>
             <div class="friend-card">
@@ -299,6 +312,15 @@
   </nav>
 </div>
 
+  <dialog id="nickname-dialog" aria-labelledby="nickname-title"><div class="dialog-content">
+    <h2 id="nickname-title">내 닉네임 정하기</h2>
+    <form id="nickname-form" class="stack-form">
+      <label for="nickname-input">닉네임 (내 아이디)</label>
+      <input id="nickname-input" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: 걷는사람" required>
+      <p id="nickname-status" class="microcopy" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button id="nickname-later" class="secondary" type="button">나중에</button><button id="nickname-submit" class="primary" type="submit">이 이름으로 정하기</button></div>
+    </form>
+  </div></dialog>
   <dialog id="stop-dialog" aria-labelledby="stop-name"><div class="dialog-content"><span class="tag tag-outline">실시간 미연결</span><h2 id="stop-name">정류장 정보</h2><p id="stop-detail"></p><p>지나가는 버스 노선/도착 예정 시간/운행 중인 버스 위치는 아직 제공하지 않아요.</p><p class="microcopy">지도에서 보이는 정류장은 OpenStreetMap에 등록된 실제 데이터예요. 누락되거나 오래된 정보가 있을 수 있으며, 반대편 정류장과 탑승 방향을 확인해 주세요.</p><div class="dialog-actions"><button id="stop-close" class="secondary">닫기</button><button id="stop-walk" class="primary">이 정류장까지 걸어가기</button></div></div></dialog>
   <dialog id="consent-dialog" aria-labelledby="consent-title"><div class="dialog-content"><h2 id="consent-title">외부 서비스 연결</h2><p id="consent-copy"></p><p class="microcopy" id="consent-footnote">이 요청을 진행할 때만 연결해요. GPS 이동 기록은 저장하지 않아요.</p><div class="dialog-actions"><button id="consent-cancel" class="secondary">취소</button><button id="consent-allow" class="primary">동의하고 연결</button></div></div></dialog>
   <dialog id="account-dialog" aria-labelledby="account-title"><div class="dialog-content account-content">

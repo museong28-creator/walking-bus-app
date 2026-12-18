@@ -1,9 +1,44 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // All counters are backend-only. Admin SDK access is governed by IAM.
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() { return request.auth != null; }
+    function validNickname(value) { return value is string && value.matches('^[가-힣A-Za-z0-9_]{2,12}$'); }
+    function profilePath(uid) { return /databases/$(database)/documents/profiles/$(uid); }
+    function nicknamePath(key) { return /databases/$(database)/documents/nicknames/$(key); }
+
+    // One document per nickname. It can be created once and never changed, which is what keeps
+    // nicknames unique. It must be written together with the owner's profile.
+    match /nicknames/{key} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'nickname', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && validNickname(request.resource.data.nickname)
+        && key == request.resource.data.nickname.lower()
+        && request.resource.data.createdAt == request.time
+        && !exists(profilePath(request.auth.uid))
+        && getAfter(profilePath(request.auth.uid)).data.nickname == request.resource.data.nickname;
     }
+
+    match /profiles/{uid} {
+      allow get: if signedIn();
+      allow create: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['nickname', 'createdAt'])
+        && validNickname(request.resource.data.nickname)
+        && request.resource.data.createdAt == request.time
+        && getAfter(nicknamePath(request.resource.data.nickname.lower())).data.uid == uid;
+
+      // My own friend list. Adding someone does not change anything in their account.
+      match /friends/{friendUid} {
+        allow read, delete: if signedIn() && uid == request.auth.uid;
+        allow create: if signedIn() && uid == request.auth.uid && friendUid != uid
+          && request.resource.data.keys().hasOnly(['nickname', 'addedAt'])
+          && request.resource.data.addedAt == request.time
+          && exists(profilePath(uid))
+          && get(profilePath(friendUid)).data.nickname == request.resource.data.nickname;
+      }
+    }
+
+    // Everything else (the bus server's usage counters) is backend-only. Admin SDK access is governed by IAM.
   }
 }
