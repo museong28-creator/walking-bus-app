@@ -34,7 +34,7 @@ export function initBusPilot({document:doc=document,window:win=window,session,ge
   }
   async function refresh() {
     if(busy||doc.visibilityState!=='visible'||getContext().demo)return;
-    if(!session.user){message='상단 계정에서 Google 로그인 후 다시 눌러 주세요.';render();return;}
+    if(!session.user){message='계정에서 Google 로그인 후 다시 눌러 주세요.';render();return;}
     const requestEpoch=++epoch;controller?.abort();controller=new AbortController();const active=controller;
     data=null;busy=true;message='공식 도착정보를 확인하고 있어요. 무료 서버가 쉬고 있으면 최대 65초 걸릴 수 있어요.';render();
     try{
@@ -43,14 +43,14 @@ export function initBusPilot({document:doc=document,window:win=window,session,ge
       data=result;message='실제 TAGO 도착정보예요. 부기리 방면 여부는 버스 행선판에서 확인해 주세요.';
     }catch(error){
       if(requestEpoch!==epoch||active.signal.aborted)return;
-      const messages={AUTH_REQUIRED:'계정에서 Google 로그인을 먼저 해 주세요.',ACCESS_DENIED:'이 계정은 서버 이용 권한이 없어요.',RATE_LIMITED:'무료 조회 한도에 도달했어요. 유료 전환 없이 조회를 멈췄어요.',UNAVAILABLE:'버스 정보 연결 설정을 확인해야 해요.'};
+      const messages={AUTH_REQUIRED:'계정에서 Google 로그인을 먼저 해 주세요.',ACCESS_DENIED:'버스 도착 조회는 아직 등록된 계정만 쓸 수 있어요. 지도와 길찾기는 그대로 쓸 수 있어요.',RATE_LIMITED:'무료 조회 한도에 도달했어요. 유료 전환 없이 조회를 멈췄어요.',UNAVAILABLE:'버스 정보 연결 설정을 확인해야 해요.'};
       message=messages[error?.code]||(error?.name==='AbortError'?'응답 시간이 초과됐어요. 잠시 후 다시 조회해 주세요.':'도착정보를 받지 못했어요. 잠시 후 다시 조회해 주세요.');
     }finally{if(requestEpoch===epoch){busy=false;render();}}
   }
   $('pilot-show').addEventListener('click',()=>showStop(PILOT_STOP));
   $('pilot-walk').addEventListener('click',()=>{if(!getContext().demo)selectStop(PILOT_STOP);});
   $('pilot-refresh').addEventListener('click',refresh);
-  session.subscribe(()=>{cancel();message=session.user?'도착정보 새로고침으로 실제 버스를 확인하세요.':'상단 계정에서 Google 로그인 후 실제 도착정보를 조회할 수 있어요.';render();});
+  session.subscribe(()=>{cancel();message=session.user?'도착정보 새로고침으로 실제 버스를 확인하세요.':'계정에서 Google 로그인 후 실제 도착정보를 조회할 수 있어요.';render();});
   doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState!=='visible'){cancel();message='화면을 다시 열었어요. 도착정보를 새로 조회해 주세요.';}render();});
   win.addEventListener('pagehide',cancel);
   render();return {render};

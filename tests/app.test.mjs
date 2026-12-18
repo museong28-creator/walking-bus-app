@@ -966,3 +966,17 @@ test('a band too low for both margins holds the pin in its middle; a covered map
   covered.mapClick(37.57,126.98);
   assert.deepEqual(covered.pans,[]);
 });
+
+test('place search consent is asked once per visit and a refusal is not remembered',async()=>{
+  const queries=[];const h=harness({searchPlaces:async query=>{queries.push(query);return [{name:query,point:[35.9,128.85]}];}});
+  h.element('search-input').value='대구대';
+  let pending=h.element('search-form').emit('submit');await flushAsync();
+  assert.equal(h.element('consent-dialog').open,true);
+  await h.element('consent-cancel').emit('click');await pending;assert.deepEqual(queries,[]);
+  pending=h.element('search-form').emit('submit');await flushAsync();
+  assert.equal(h.element('consent-dialog').open,true);
+  await h.element('consent-allow').emit('click');await pending;assert.deepEqual(queries,['대구대']);
+  h.element('search-input').value='동대구역';
+  await h.element('search-form').emit('submit');await flushAsync();
+  assert.equal(h.element('consent-dialog').open,false);assert.deepEqual(queries,['대구대','동대구역']);
+});

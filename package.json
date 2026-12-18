@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Privacy-conscious, iPhone-friendly walking ETA prototype. Private source repository; no deployment.",
+  "description": "내 걷는 속도로 도착 시간을 알려 주는 지도 웹앱.",
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "dev:osm": "node scripts/serve.mjs --osm",
