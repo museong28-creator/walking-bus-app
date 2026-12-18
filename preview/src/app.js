@@ -34,9 +34,11 @@ function savePace() {
     return true;
   } catch { return false; }
 }
+// One minute of real walking. Longer than the old 30 seconds so a slow start or one GPS spike matters less.
+const MEASURE_SECONDS = 60;
 function calibrationReady() {
   const fresh = state.tracking && state.lastGoodFix && Date.now() - state.lastGoodFix <= 15000;
-  return Boolean(calibration.active && !calibration.done && calibration.values.length >= 6 && calibration.lastSample - calibration.first >= 30000 && (fresh && tracker.status === 'measured' && tracker.current >= 0.4 || !state.tracking && calibration.readyAtStop));
+  return Boolean(calibration.active && !calibration.done && calibration.values.length >= 6 && calibration.lastSample - calibration.first >= MEASURE_SECONDS * 1000 && (fresh && tracker.status === 'measured' && tracker.current >= 0.4 || !state.tracking && calibration.readyAtStop));
 }
 function renderCalibration() {
   const active = calibration.active;
@@ -58,11 +60,15 @@ function renderCalibration() {
   $('onboarding-finish').disabled = !ready;
   $('onboarding-start').classList.toggle('hidden', active && state.tracking || calibration.done);
   $('onboarding-start').classList.toggle('ob-secondary', stoppedReady);
-  $('onboarding-start').textContent = active ? '다시 측정하기' : '걷는 속도 측정 시작';
+  $('onboarding-start').textContent = active ? '다시 측정하기' : '측정 시작';
   $('onboarding-stop').classList.toggle('hidden', !state.tracking);
-  const seconds = calibration.first ? Math.min(30, Math.floor((calibration.lastSample-calibration.first)/1000)) : 0;
+  // Only seconds with usable walking samples count, so the dial stands still while the user does.
+  const seconds = calibration.first ? Math.min(MEASURE_SECONDS, Math.floor((calibration.lastSample-calibration.first)/1000)) : 0;
   $('onboarding-progress').value = seconds;
-  $('onboarding-progress-label').textContent = ready ? '30초 다 걸었어요. 이 속도를 사용할 수 있어요.' : `30초 중 ${seconds}초 걸었어요`;
+  $('onboarding-countdown').textContent = ready ? '완료' : String(MEASURE_SECONDS - seconds);
+  $('onboarding-progress-label').textContent = ready ? '이 속도를 사용할 수 있어요' : '초 남음';
+  $('onboarding-dial').style?.setProperty?.('--progress', String(seconds / MEASURE_SECONDS));
+  $('onboarding-distance').textContent = String(Math.round((calibration.values.length ? robustPace(calibration.values) : 0) * seconds));
   $('onboarding-recovery').classList.toggle('hidden', !state.gpsIssue);
   $('onboarding-problem').textContent = state.gpsIssue;
   if (calibration.message) $('onboarding-feedback').textContent = calibration.message;
@@ -95,8 +101,6 @@ $('onboarding-finish').addEventListener('click', () => {
   $('base-speed-value').textContent = `${(state.baseSpeed * 3.6).toFixed(1)} km/h`;
   calibration.done = true; state.speedOrigin = 'calibrated';
   calibration.message = `측정 완료! 평균 ${(state.baseSpeed * 3.6).toFixed(1)} km/h를 사용해요. 지도에서 목적지를 선택해 주세요. ${state.tracking ? '걷는 동안 최근 속도와 남은 도보 거리로 예상 시간을 갱신해요.' : '위치 측정을 멈춘 상태에서는 저장한 속도로 계산해요.'}`;
-  $('onboarding-title').textContent = '나만의 속도를 찾았어요.';
-  $('onboarding-copy').textContent = '신호 대기, 경사와 GPS 오차에 따라 실제 도착 시간은 달라질 수 있어요.';
   const saved = savePace();
   leaveOnboarding();
   notice(calibration.message + (saved ? ' 이 기기에 속도를 저장했어요. 다음 방문에도 사용할 수 있어요.' : ' 기기에 저장할 수 없어 이번 화면에서만 사용해요. 브라우저의 저장 설정을 확인해 주세요.'));
@@ -128,8 +132,6 @@ function startMeasuring() {
   document.body?.classList.add('onboarding');$('onboarding-card').classList.remove('hidden');
   Object.assign(calibration,{done:false,active:false,readyAtStop:false,started:0,stopped:0,first:0,values:[],lastSample:0,accuracy:null,message:'측정하기를 누르면 새로운 표본으로 시작해요. 기존 속도는 새 측정을 완료할 때까지 유지돼요.'});
   tracker.reset();
-  $('onboarding-copy').textContent = '화면을 켜 둔 채 평소처럼 걸어주세요. 새 측정을 완료하면 저장된 속도를 바꿔요.';
-  $('onboarding-title').textContent = '내 걸음 속도 측정하기';
   state.gpsIssue = ''; renderCalibration();refreshMaps();window.scrollTo?.({top:0,behavior:'smooth'});
 }
 // One page, three views that share the same map. The map fills the screen and a view is one
@@ -601,7 +603,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function checkGpsWait(now) {
   if (!state.tracking) return;
   const missingFix = now - (state.lastGoodFix || state.trackingStarted) >= 25000;
-  const missingSpeed = calibration.active ? !calibrationReady() && now - calibration.started >= 120000 : tracker.current === null && now-state.trackingStarted >= 45000;
+  const missingSpeed = calibration.active ? !calibrationReady() && now - calibration.started >= 180000 : tracker.current === null && now-state.trackingStarted >= 45000;
   if (!missingFix && !missingSpeed) return;
   stopTracking();
   state.gpsIssue = missingFix ? '25초 동안 정확한 위치를 받지 못했어요. 실외에서 위치 권한과 정확한 위치 설정을 확인한 뒤 다시 시도해 주세요.' : '충분한 보행 표본을 모으지 못했어요. 탁 트인 곳에서 다시 측정하거나 속도를 직접 입력해 주세요.';
