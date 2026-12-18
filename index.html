@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FFD400">
+  <meta name="theme-color" content="#6B3FE4">
   <meta name="application-name" content="몇분 걸음">
   <meta name="apple-mobile-web-app-title" content="몇분 걸음">
   <meta name="description" content="지도에 목적지를 찍고, 내 걸음 속도로 도착 시간을 확인하는 개인용 웹 프로토타입.">
@@ -256,7 +256,13 @@
           <p class="microcopy">설정 속도는 안전을 보장하지 않아요. 빠듯하면 시간을 조정하거나 다음 버스를 확인하세요. 뛰거나 무리하게 속도를 높이지 마세요.</p>
           <section class="friends-section" id="friends-tools" aria-label="친구와 약속">
           <h3>친구와 함께 <span class="tag tag-outline" id="sharing-badge">서버 설정 필요</span></h3>
-          <p class="microcopy">이번 약속에 친구를 초대해요. 친구가 직접 동의한 실제 위치만 지도에 표시해요. 위치 공유는 기본 꺼짐이고 언제든 중지할 수 있어요.</p>
+          <ol class="how-steps" aria-label="친구와 약속하는 순서">
+            <li><b>1</b><span>지도에서 만날 장소를 목적지로 정해요</span></li>
+            <li><b>2</b><span>내 이름을 적고 약속을 만들어요</span></li>
+            <li><b>3</b><span>초대 링크를 카카오톡으로 친구에게 보내요</span></li>
+            <li><b>4</b><span>각자 "위치 공유 시작"을 누르면 지도에 서로 보여요</span></li>
+          </ol>
+          <p class="microcopy">친구가 직접 동의한 실제 위치만 지도에 표시해요. 위치 공유는 기본 꺼짐이고 언제든 중지할 수 있어요.</p>
           <div id="room-setup">
           <details class="connection-settings" id="sharing-server-settings" open><summary>공유 서버 연결</summary><div class="stack-form"><label for="sharing-server">내가 운영하거나 신뢰하는 HTTPS 서버</label><input id="sharing-server" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://my-meeting-server.example"><p class="microcopy">GitHub Pages만으로 기기 간 공유는 되지 않아요. 포함된 서버를 별도로 배포해야 해요. 아직 어떤 서버에도 연결하지 않았어요.</p></div></details>
           <div class="stack-form"><label for="friend-name">친구들에게 보여 줄 이름</label><input id="friend-name" maxlength="24" autocomplete="off" placeholder="예: 지민"><button id="create-room" class="secondary wide">선택한 목적지로 약속 만들기</button></div>
@@ -264,9 +270,9 @@
         </div>
           <div id="room-active" class="hidden">
           <div class="room-summary"><strong id="room-destination"></strong><span id="room-time"></span><small id="room-expiry"></small></div>
-          <div id="invite-controls" class="hidden"><button id="copy-invite" class="secondary wide">친구 초대 링크 복사</button><input id="invite-output" class="hidden" readonly aria-label="복사할 친구 초대 링크"></div>
+          <div id="invite-controls" class="hidden"><button id="copy-invite" class="primary wide">친구에게 초대 링크 보내기</button><input id="invite-output" class="hidden" readonly aria-label="복사할 친구 초대 링크"></div>
           <p class="microcopy">초대 링크를 가진 사람이 참여할 수 있어요. 신뢰하는 친구에게만 보내 주세요. 이름은 본인 인증된 계정이 아니에요.</p>
-          <button id="share-location" class="primary wide">내 실시간 위치 공유 시작</button>
+          <button id="share-location" class="secondary wide">내 실시간 위치 공유 시작</button>
           <button id="stop-sharing" class="stop-button wide hidden">위치 공유 즉시 중지</button>
           <p id="sharing-status" class="sharing-status" role="status">내 위치를 공유하지 않아요.</p>
           <button id="fit-friends" class="text-button">친구 위치를 지도에 함께 보기</button>

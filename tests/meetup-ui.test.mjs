@@ -66,7 +66,7 @@ function harness(options={}) {
   class ClockDate extends Date {static now(){return now;}}
   const realm=vm.createContext({...meeting,...sharing,MeetingClient:Client,isCoordinate,distance,Date:ClockDate,Intl,
     document,window,location,L,history:{replaceState(...args){historyCalls.push(args);}},
-    navigator:{clipboard:{writeText:async text=>{copied.push(text);}}},console});
+    navigator:{clipboard:{writeText:async text=>{copied.push(text);}},...(options.share ? {share:options.share} : {})},console});
   vm.runInContext(source,realm,{filename:'src/meetup-ui.js'});
   const api=realm.initialize({map,askConsent:async (...args)=>{consents.push(args);return options.consent ? options.consent(...args) : true;},
     notice:message=>notices.push(message),formatTime:timestamp=>new Date(timestamp).toISOString(),getContext:()=>({...context,estimate:{...context.estimate}}),
@@ -354,4 +354,25 @@ test('declining sharing consent does not change the selected destination', async
   await h.click('share-location');
   assert.equal(h.selected.length,0);assert.deepEqual(h.context.destination.point,[38,128]);
   assert.equal(h.calls.some(call=>call.path==='sharing/start'),false);assert.equal(h.gpsRequests,0);
+});
+
+test('on a phone the invite opens the system share sheet with the invite link and contacts no server', async () => {
+  const shared=[];const h=await joined({share:async data=>{shared.push(data);}});const count=h.calls.length;
+  await h.click('copy-invite');
+  assert.equal(shared.length,1);assert.equal(h.copied.length,0);assert.equal(h.calls.length,count);
+  assert.deepEqual(sharing.parseInvite(shared[0].url),{serverUrl:SERVER,roomId:ROOM,inviteToken:INVITE});
+  assert.match(shared[0].text,/Synthetic library/);
+  assert.match(h.$('sharing-status').textContent,/보냈어요/);
+});
+
+test('closing the share sheet is not an error and does not silently copy the link instead', async () => {
+  const h=await joined({share:async()=>{throw Object.assign(new Error('cancelled'),{name:'AbortError'});}});
+  await h.click('copy-invite');
+  assert.equal(h.copied.length,0);assert.match(h.$('sharing-status').textContent,/취소/);
+});
+
+test('when sharing is unavailable in this browser the invite link is copied instead', async () => {
+  const h=await joined({share:async()=>{throw Object.assign(new Error('blocked'),{name:'NotAllowedError'});}});
+  await h.click('copy-invite');
+  assert.equal(h.copied.length,1);assert.match(h.$('sharing-status').textContent,/복사했어요/);
 });

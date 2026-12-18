@@ -1,0 +1,19 @@
+# Render blueprint for the friend-sharing server (server/meeting-server.mjs).
+# Render dashboard -> New -> Blueprint -> choose this repository. It creates one free web service.
+# Afterwards put the service address into SHARING_SERVER_ORIGIN in src/firebase-config.js.
+# The existing bus-information service is not described here and is not changed by this file.
+services:
+  - type: web
+    name: myeotbun-georeum-sharing
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/meeting-server.mjs
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://museong28-creator.github.io
+      # Render terminates HTTPS in front of the service. See docs/SHARING_SERVER.md before changing.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

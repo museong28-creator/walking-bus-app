@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EARTH_RADIUS, MAX_WALK_SPEED, SpeedTracker, isCoordinate, distance,
+  EARTH_RADIUS, MAX_WALK_SPEED, SpeedTracker, robustPace, isCoordinate, distance,
   pathDistance, projectOnRoute, etaSeconds, catchStatus, parseCoordinates,
 } from '../src/core.js';
 
@@ -293,4 +293,15 @@ test('resuming after standing still does not divide the new movement by the whol
   for (let second = 155; second <= 180; second += 5) tracker.ingest(fix(second, 1 + (second - 120) * 1.2));
   assert.equal(tracker.status, 'measured');
   close(tracker.current, 1.2);
+});
+
+test('the saved pace ignores the fastest and slowest fifth of the measured samples', () => {
+  // Steady 1.3 m/s with one GPS spike and one slow first step.
+  close(robustPace([0.5, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 3.4]), 1.3, 0.001);
+  // The plain average of the same samples would be off by more than 10%.
+  assert.ok(Math.abs((0.5 + 1.3 * 8 + 3.4) / 10 - 1.3) > 0.1);
+  close(robustPace([1.2, 1.4]), 1.3, 0.001);
+  close(robustPace([1.1, 1.2, 1.3, 1.4, 1.5]), 1.3, 0.001);
+  assert.equal(robustPace([]), null);
+  assert.equal(robustPace([NaN, 0, -1]), null);
 });

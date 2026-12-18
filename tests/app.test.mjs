@@ -12,7 +12,7 @@ import {SERVICES} from '../src/services.js';
 // This tests event/state integration, not CSS layout, Leaflet rendering, or Safari APIs.
 const appSource = (await readFile(new URL('../src/app.js', import.meta.url), 'utf8'))
   .replace(/^import .*;\r?\n/gm, '')
-  + '\n;globalThis.appTest = {state, tracker, startTracking, stopTracking, setDestination, estimate, render, startDemo, exitDemo, askConsent};';
+  + '\n;globalThis.appTest = {state, tracker, startTracking, stopTracking, setDestination, estimate, render, startDemo, exitDemo, askConsent, sheet};';
 
 class FakeTarget {
   constructor() { this.listeners = new Map(); }
@@ -979,4 +979,15 @@ test('place search consent is asked once per visit and a refusal is not remember
   h.element('search-input').value='동대구역';
   await h.element('search-form').emit('submit');await flushAsync();
   assert.equal(h.element('consent-dialog').open,false);assert.deepEqual(queries,['대구대','동대구역']);
+});
+
+test('when the walking route arrives the panel drops to its summary so the route is visible on the map',async()=>{
+  const h=harness({getWalkingRoutes:async(start,end)=>[{points:[start,end],distance:300,snapDistance:0}]});
+  await h.element('onboarding-skip').emit('click');h.app.state.routeConsent=true;
+  await h.element('view-main').emit('click');assert.equal(h.app.sheet.level,1);
+  h.app.state.position=[37.56,126.97];h.app.setDestination([37.561,126.97],'Destination');await flushAsync();
+  assert.notEqual(h.app.state.route,null);assert.equal(h.app.sheet.level,0);
+  // Looking at the bus or meeting panel is not interrupted by a route that arrives later.
+  await h.element('view-bus').emit('click');h.app.setDestination([37.562,126.97],'Second');await flushAsync();
+  assert.equal(h.app.sheet.level,1);
 });

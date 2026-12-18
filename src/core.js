@@ -59,6 +59,17 @@ export function parseCoordinates(value) {
   return isCoordinate(point) ? point : null;
 }
 
+// A personal pace from measured walking speeds (m/s). A few samples are always off: a GPS spike,
+// the first steps, a pause at a kerb. Dropping the fastest and slowest fifth before averaging
+// keeps those from pulling the saved pace away from how the person normally walks.
+export function robustPace(values) {
+  const sorted = values.filter(value => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const drop = sorted.length >= 5 ? Math.floor(sorted.length * 0.2) : 0;
+  const kept = sorted.slice(drop, sorted.length - drop);
+  return kept.reduce((sum, value) => sum + value, 0) / kept.length;
+}
+
 export class SpeedTracker {
   constructor() { this.reset(); }
   reset() {

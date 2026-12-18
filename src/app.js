@@ -2,7 +2,7 @@ import {nextManeuver} from './navigation.js';
 import {initAccountUI} from './account-ui.js';
 import {initLoginGate} from './login-gate.js';
 import {initBusPilot, PILOT_STOP} from './bus-pilot.js';
-import {DEFAULT_SPEED, SpeedTracker, distance, pathDistance, projectOnRoute, etaSeconds, catchStatus, parseCoordinates} from './core.js';
+import {DEFAULT_SPEED, SpeedTracker, robustPace, distance, pathDistance, projectOnRoute, etaSeconds, catchStatus, parseCoordinates} from './core.js';
 import {SERVICES, getWalkingRoute, getWalkingRoutes, getRouteLamps, searchPlaces, getNearbyStops} from './services.js';
 import {initMeetupUI} from './meetup-ui.js';
 import {createMapAPI} from './map-adapter.js';
@@ -46,7 +46,7 @@ function renderCalibration() {
   const stoppedReady = ready && !state.tracking;
   // The yellow header swaps its headline for the live speed readout while measuring.
   document.body?.classList.toggle('measuring', active || stoppedReady);
-  $('onboarding-speed').textContent = calibration.done ? (state.baseSpeed * 3.6).toFixed(1) : stoppedReady ? (calibration.values.reduce((a,b)=>a+b,0) / calibration.values.length * 3.6).toFixed(1) : usable && active ? (tracker.current * 3.6).toFixed(1) : '—';
+  $('onboarding-speed').textContent = calibration.done ? (state.baseSpeed * 3.6).toFixed(1) : stoppedReady ? (robustPace(calibration.values) * 3.6).toFixed(1) : usable && active ? (tracker.current * 3.6).toFixed(1) : '—';
   $('onboarding-speed').classList.toggle('empty', $('onboarding-speed').textContent === '—');
   $('onboarding-speed-label').textContent = calibration.done || stoppedReady ? '이번 측정 평균 속도' : '현재 보행 속도';
   $('onboarding-status').textContent = calibration.done ? '측정 완료' : state.gpsIssue ? '위치 확인 필요' : !active ? fresh ? '위치 확인 완료' : state.tracking ? '위치 확인 중' : '측정 준비' : !state.tracking ? '측정 중지' : !fresh ? '위치 신호 기다리는 중' : ready ? '이 속도를 사용할 수 있어요' : '내 걸음 측정 중';
@@ -90,7 +90,7 @@ $('onboarding-retry').addEventListener('click', beginCalibration);
 $('onboarding-stop').addEventListener('click', () => {stopTracking(); notice(calibration.readyAtStop ? '측정을 멈췄어요. 측정한 평균 속도를 사용하거나 다시 측정할 수 있어요.' : '측정을 멈췄어요. 아직 보행 표본이 부족해요. 다시 측정하거나, 측정 없이 지도로 이동하세요.');render();});
 $('onboarding-finish').addEventListener('click', () => {
   if (!calibrationReady()) return;
-  state.baseSpeed = calibration.values.reduce((a,b)=>a+b,0) / calibration.values.length;
+  state.baseSpeed = robustPace(calibration.values);
   $('base-speed').value = (state.baseSpeed * 3.6).toFixed(1);
   $('base-speed-value').textContent = `${(state.baseSpeed * 3.6).toFixed(1)} km/h`;
   calibration.done = true; state.speedOrigin = 'calibrated';
@@ -242,8 +242,12 @@ function marker(point, kind, label) {
 function draw() {
   pathLayer.clearLayers(); markerLayer.clearLayers();
   for (const candidate of state.routes) if (candidate !== state.route) mapAPI.polyline(candidate.points,{color:'#8390a0',weight:4,opacity:.65,lineCap:'round'}).addTo(pathLayer);
-  if (state.route) mapAPI.polyline(state.route.points,{color:'#2455dc',weight:5,opacity:.9,lineCap:'round'}).addTo(pathLayer);
-  else if (state.position && state.destination) mapAPI.polyline([state.position,state.destination.point],{color:'#879ab6',weight:3,dashArray:'5 8',opacity:.6}).addTo(pathLayer);
+  if (state.route) {
+    // A dark casing under a bright core keeps the chosen route readable on any map background.
+    mapAPI.polyline(state.route.points,{color:'#2B1470',weight:10,opacity:.95,lineCap:'round'}).addTo(pathLayer);
+    mapAPI.polyline(state.route.points,{color:'#8B63FF',weight:5,opacity:1,lineCap:'round'}).addTo(pathLayer);
+  }
+  else if (state.position && state.destination) mapAPI.polyline([state.position,state.destination.point],{color:'#6B3FE4',weight:4,dashArray:'6 9',opacity:.75}).addTo(pathLayer);
   if (state.position) marker(state.position,'current',state.demo ? '가상 현재 위치' : state.tracking ? '현재 위치' : '설정한 출발지').addTo(markerLayer);
   if (state.destination) marker(state.destination.point,'destination',state.destination.name).addTo(markerLayer);
 }
@@ -618,6 +622,8 @@ async function findRoute() {
     const route = state.route;
     $('map-tip').textContent = '내 걸음 속도에 맞춰 도착 시간이 달라져요';
     notice(route.snapDistance > 20 ? `선택한 지점과 보행로 사이에 최대 ${Math.round(route.snapDistance)}m 차이가 있어요. 연결 구간과 실제 출입구를 확인해 주세요.` : '');
+    // Show the route itself: the panel drops to its summary line (walking time) so the map is free.
+    if (currentView === 'main') setSheet(false);
     draw(); fitMap();
   } catch (error) {
     if (!controller.signal.aborted) { state.route = null; state.routes = []; draw(); notice(`도보 경로를 불러오지 못했어요. ${error.name === 'AbortError' ? '경로 서비스 응답 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.' : error.message} 점선은 직선거리일 뿐, 도보 경로나 ETA가 아니에요.`); }
@@ -904,7 +910,7 @@ busPilotUI = initBusPilot({session:accountSession,
     }
     setMore(false); setSheet(false);
     pilotLayer.clearLayers();
-    marker(stop.point,'stop',`${stop.name} / 894번 실제 도착정보`).on('click',()=>{
+    marker(stop.point,'stop selected',`${stop.name} / 894번 실제 도착정보`).on('click',()=>{
       showView('bus');
     }).addTo(pilotLayer);
     map.setView(stop.point,17);$('map').scrollIntoView?.({behavior:'smooth',block:'start'});
